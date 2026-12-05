@@ -7,11 +7,11 @@
   <meta name="theme-color" content="#95a26c">
   <title>Fresh</title>
   <link rel="preload" href="assets/bayon.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="fresh.css?v=11">
+  <link rel="stylesheet" href="fresh.css?v=12">
   <link rel="stylesheet" href="fresh-workspace.css?v=1">
-  <script src="fresh-language.js?v=11" defer></script>
+  <script src="fresh-language.js?v=12" defer></script>
   <script src="fresh-account-language.js?v=2" defer></script>
-  <script src="fresh.js?v=14" type="module"></script>
+  <script src="fresh.js?v=16" type="module"></script>
 </head>
 <body>
   <main>
@@ -226,8 +226,14 @@
     </header>
     <fieldset class="segmented calorie-mode" data-label="calorieMode" aria-label="Weight source">
       <label><input type="radio" name="calorie-mode" value="estimate" checked><span class="segment" data-copy="calorieEstimate">Estimate</span></label>
-      <label><input type="radio" name="calorie-mode" value="manual"><span class="segment" data-copy="calorieManual">Enter weight</span></label>
+      <label><input type="radio" name="calorie-mode" value="manual"><span class="segment" data-copy="calorieManual">Per fruit</span></label>
+      <label><input type="radio" name="calorie-mode" value="dish"><span class="segment" data-copy="calorieDish">Whole dish</span></label>
     </fieldset>
+    <label class="calorie-weight calorie-dish-weight" hidden>
+      <span data-copy="calorieDishWeight">Edible weight of the dish</span>
+      <input id="calorie-dish-weight" type="number" inputmode="decimal" min="0" step="any" aria-describedby="calorie-note" disabled>
+      <span data-copy="gramsUnit">g</span>
+    </label>
     <ol class="calorie-items" id="calorie-items"></ol>
     <footer class="calorie-footer">
       <p class="calorie-total">
@@ -235,7 +241,7 @@
         <output id="calorie-value" aria-labelledby="calorie-label"></output>
       </p>
       <p class="calorie-note" id="calorie-note" role="status"></p>
-      <a class="calorie-reference" href="https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR/SR28/reports/sr28fg09.pdf" data-copy="calorieReference">USDA reference data</a>
+      <a class="calorie-reference" href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" data-copy="calorieReference">USDA · kcal per 100 g</a>
     </footer>
   </dialog>
   <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title">

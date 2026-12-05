@@ -1138,7 +1138,9 @@ meter::-moz-meter-bar {
 
 .result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .result-actions .action { margin-top: 10px; min-height: 40px; }
-.calorie-mode { margin: 14px 0; width: fit-content; }
+.calorie-mode { margin: 14px 0; max-width: 100%; flex-wrap: wrap; border-radius: 22px; }
+.calorie-mode .segment { min-width: 0; }
+.calorie-dish-weight { flex-wrap: wrap; margin-bottom: 12px; font-size: 14px; font-weight: 700; }
 .calorie-items {
   display: grid;
   gap: 8px;

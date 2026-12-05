@@ -2,8 +2,8 @@ import {drawDetections, FrameRecognition} from "./fresh-media.js?v=4";
 import {createChecklist} from "./fresh-checklist.js?v=1";
 import {attachAccounts} from "./fresh-account-ui.js?v=4";
 import {attachStatistics} from "./fresh-statistics.js";
-import {attachAnnotations, trackHiddenDetections} from "./fresh-annotations.js";
-import {attachCalorieCalculator} from "./fresh-calories.js";
+import {attachAnnotations, trackHiddenDetections, trackLiveDetections} from "./fresh-annotations.js?v=1";
+import {attachCalorieCalculator} from "./fresh-calories.js?v=1";
 
 function readPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -78,6 +78,7 @@ const previewFilters = document.querySelector("#preview-filters");
 
 const maxBytes = 12 * 1024 * 1024;
 const overlayLifetime = 1500;
+const liveOverlayLifetime = 2500;
 const legacyUrl = "/detect/predict?model=medium-new";
 const recognitionUrl = `${legacyUrl}&format=geometry`;
 const exampleImage = "assets/analysis-example.webp";
@@ -566,12 +567,23 @@ function clearMediaFrame() {
 
 function startFrames(video) {
   stopFrames();
-  if (video === analysisVideo) videoDetectionAvailable = true;
-  else liveDetectionAvailable = true;
+  const live = video === analysisCamera;
+  if (live) liveDetectionAvailable = true;
+  else videoDetectionAvailable = true;
+  let liveTracks = [];
+  const clearTracks = () => {
+    liveTracks = [];
+    hiddenTracks = [];
+    clearMediaFrame();
+  };
   frameRecognition = new FrameRecognition(
     video,
     (source, result, rate) => {
       clearTimeout(overlayTimer);
+      if (live) {
+        liveTracks = trackLiveDetections(liveTracks, result.detections, fruitKey);
+        result = {...result, detections: liveTracks.map(track => track.detection)};
+      }
       const tracked = trackHiddenDetections(hiddenTracks, result.detections, fruitKey);
       hiddenTracks = tracked.tracks;
       mediaFrame = {source, result, hidden: tracked.hidden};
@@ -579,8 +591,8 @@ function startFrames(video) {
       renderDetections();
       if (!video.paused) {
         overlayTimer = setTimeout(() => {
-          if (!video.paused) clearMediaFrame();
-        }, overlayLifetime);
+          if (!video.paused) clearTracks();
+        }, live ? liveOverlayLifetime : overlayLifetime);
       }
     },
     (error) => {
@@ -594,10 +606,7 @@ function startFrames(video) {
       showError("recognitionError");
       render();
     },
-    () => {
-      hiddenTracks = [];
-      clearMediaFrame();
-    },
+    clearTracks,
   );
 }
 

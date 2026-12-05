@@ -34,36 +34,52 @@ export function attachCalorieCalculator(language, getResult) {
   const items = document.querySelector("#calorie-items");
   const total = document.querySelector("#calorie-value");
   const note = document.querySelector("#calorie-note");
+  const dishWeight = document.querySelector("#calorie-dish-weight");
   const modes = Array.from(dialog.querySelectorAll('[name="calorie-mode"]'));
   const saved = new WeakMap();
   let state;
   let rows = [];
 
   function render() {
-    const format = new Intl.NumberFormat(document.documentElement.lang);
+    const format = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 1});
     const unit = language.text("calorieUnit");
     const gramsUnit = language.text("gramsUnit");
+    const manual = state.mode === "manual";
+    const dish = state.mode === "dish";
+    dishWeight.parentElement.hidden = !dish;
+    dishWeight.disabled = !dish;
+    const referenceWeight = rows.reduce((sum, {entry, nutrients}) =>
+      sum + (entry.included && nutrients ? nutrients.grams : 0), 0);
     let calories = 0;
     let missingWeight = false;
     for (const row of rows) {
       const {nutrients, entry, weight, estimate, value} = row;
-      weight.parentElement.hidden = !state.manual || !nutrients;
-      weight.disabled = !entry.included || !state.manual || !nutrients;
-      estimate.hidden = state.manual || !nutrients;
-      estimate.textContent = nutrients ? `≈ ${format.format(nutrients.grams)} ${gramsUnit}` : "";
+      weight.parentElement.hidden = !manual || !nutrients;
+      weight.disabled = !entry.included || !manual || !nutrients;
+      estimate.hidden = true;
       value.textContent = nutrients ? "—" : language.text("calorieNoReference");
       if (!entry.included || !nutrients) continue;
-      const grams = state.manual ? weight.valueAsNumber : nutrients.grams;
+      let grams = manual ? weight.valueAsNumber : nutrients.grams;
+      if (dish) grams = dishWeight.valueAsNumber * (nutrients.grams / referenceWeight);
       if (!Number.isFinite(grams) || grams <= 0) {
         missingWeight = true;
         continue;
       }
-      const amount = grams * nutrients.kcal / 100;
+      if (!manual) {
+        estimate.textContent = `≈ ${format.format(grams)} ${gramsUnit}`;
+        estimate.hidden = false;
+      }
+      const amount = grams * (nutrients.kcal / 100);
       calories += amount;
       value.textContent = `${format.format(Math.round(amount))} ${unit}`;
     }
-    total.textContent = missingWeight ? "—" : `≈ ${format.format(Math.round(calories))} ${unit}`;
-    const message = state.manual ? (missingWeight ? "calorieWeightRequired" : "calorieManualNote") : "calorieEstimateNote";
+    total.textContent = missingWeight || (dish && !referenceWeight) ? "—" : `≈ ${format.format(Math.round(calories))} ${unit}`;
+    let message = "calorieEstimateNote";
+    if (manual) message = missingWeight ? "calorieWeightRequired" : "calorieManualNote";
+    if (dish) {
+      if (!referenceWeight) message = "calorieDishSelect";
+      else message = missingWeight ? "calorieDishRequired" : "calorieDishNote";
+    }
     const caption = language.text(message);
     if (note.textContent !== caption) note.textContent = caption;
   }
@@ -120,7 +136,7 @@ export function attachCalorieCalculator(language, getResult) {
     if (!snapshot?.visible.length) return;
     state = saved.get(snapshot.frame);
     if (!state) {
-      state = {manual: false, fruits: new Map()};
+      state = {mode: "estimate", dishWeight: "", fruits: new Map()};
       saved.set(snapshot.frame, state);
     }
     rows = snapshot.visible.map(detection => {
@@ -130,17 +146,22 @@ export function attachCalorieCalculator(language, getResult) {
       return fruitRow(detection, snapshot, state.fruits.get(detection.objectId));
     });
     items.replaceChildren(...rows.map(entry => entry.row));
-    for (const mode of modes) mode.checked = (mode.value === "manual") === state.manual;
+    dishWeight.value = state.dishWeight;
+    for (const mode of modes) mode.checked = mode.value === state.mode;
     render();
     dialog.showModal();
   });
 
   for (const mode of modes) {
     mode.addEventListener("change", () => {
-      state.manual = mode.value === "manual";
+      state.mode = mode.value;
       render();
     });
   }
+  dishWeight.addEventListener("input", () => {
+    state.dishWeight = dishWeight.value;
+    render();
+  });
 
   return {
     setAvailable(available) {
