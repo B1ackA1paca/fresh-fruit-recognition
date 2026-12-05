@@ -1,4 +1,4 @@
-import {drawDetections, FrameRecognition} from "./fresh-media.js?v=3";
+import {drawDetections, FrameRecognition} from "./fresh-media.js?v=4";
 import {createChecklist} from "./fresh-checklist.js?v=1";
 import {attachAccounts} from "./fresh-account-ui.js?v=2";
 import {attachStatistics} from "./fresh-statistics.js";
@@ -77,7 +77,7 @@ const fruitCheckboxes = [...fruitFilters, otherFruits];
 const previewFilters = document.querySelector("#preview-filters");
 
 const maxBytes = 12 * 1024 * 1024;
-const overlayLifetime = 500;
+const overlayLifetime = 1500;
 const legacyUrl = "/detect/predict?model=medium-new";
 const recognitionUrl = `${legacyUrl}&format=geometry`;
 const exampleImage = "assets/analysis-example.webp";
@@ -550,13 +550,8 @@ function startFrames(video) {
   else liveDetectionAvailable = true;
   frameRecognition = new FrameRecognition(
     video,
-    (source, result, rate, capturedAt) => {
+    (source, result, rate) => {
       clearTimeout(overlayTimer);
-      const timeLeft = overlayLifetime - (performance.now() - capturedAt);
-      if (!video.paused && timeLeft <= 0) {
-        clearMediaFrame();
-        return;
-      }
       const tracked = trackHiddenDetections(hiddenTracks, result.detections, fruitKey);
       hiddenTracks = tracked.tracks;
       mediaFrame = {source, result, hidden: tracked.hidden};
@@ -565,7 +560,7 @@ function startFrames(video) {
       if (!video.paused) {
         overlayTimer = setTimeout(() => {
           if (!video.paused) clearMediaFrame();
-        }, timeLeft);
+        }, overlayLifetime);
       }
     },
     (error) => {

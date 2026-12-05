@@ -190,7 +190,8 @@ class Predictor:
             obj for obj in located_masks(predictions, keep_box_only=True)
             if obj.score >= cutoffs.get(NAMES[obj.class_id], CONFIDENCE)
         ]
-        detections = suppress_duplicates(obj for obj in accepted if obj.area)
+        exclusive_classes = variant is not None and variant.key == "medium-new"
+        detections = suppress_duplicates((obj for obj in accepted if obj.area), exclusive_classes=exclusive_classes)
         frame_area = frame.shape[0] * frame.shape[1]
         if (
             variant is None and len(detections) <= 1 and max(frame.shape[:2]) >= 400
@@ -202,7 +203,7 @@ class Predictor:
                 name = DENSE_LABEL if not detections else f"{name} + Medium"
                 detections = suppress_duplicates([*detections, *dense])
         box_only = [obj for obj in accepted if not obj.area]
-        boxes = suppress_duplicates([*detections, *box_only]) if box_only else detections
+        boxes = suppress_duplicates([*detections, *box_only], exclusive_classes=exclusive_classes) if box_only else detections
         return name, detections, boxes
 
     def predict(self, frame, variant, *, geometry=False, media=False):

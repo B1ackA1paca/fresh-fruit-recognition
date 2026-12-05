@@ -105,7 +105,7 @@ export class FrameRecognition {
         this.frames = 0;
         this.rateAt = now;
       }
-      this.onFrame(capture, result, fps, start);
+      this.onFrame(capture, result, fps);
     } catch (error) {
       if (this.request !== request) return;
       this.stop();

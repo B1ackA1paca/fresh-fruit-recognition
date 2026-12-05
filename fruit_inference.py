@@ -85,31 +85,51 @@ def overlapping_boxes(a, b):
     return intersection >= 0.50 * union
 
 
-def duplicate(a, b):
-    if not a.area or not b.area:
-        return overlapping_boxes(a.detection_box, b.detection_box)
+def mask_intersection(a, b):
     left = max(a.box[0], b.box[0])
     top = max(a.box[1], b.box[1])
     right = min(a.box[2], b.box[2])
     bottom = min(a.box[3], b.box[3])
     if left >= right or top >= bottom:
-        return False
-    overlap = np.count_nonzero(
+        return 0
+    return np.count_nonzero(
         a.mask[top - a.box[1]:bottom - a.box[1], left - a.box[0]:right - a.box[0]]
         & b.mask[top - b.box[1]:bottom - b.box[1], left - b.box[0]:right - b.box[0]]
     )
+
+
+def duplicate(a, b):
+    if not a.area or not b.area:
+        return overlapping_boxes(a.detection_box, b.detection_box)
+    overlap = mask_intersection(a, b)
     smaller, larger = sorted((a.area, b.area))
     return overlap >= 0.50 * (a.area + b.area - overlap) or (
         smaller >= 0.20 * larger and overlap >= 0.85 * smaller
     )
 
 
-def suppress_duplicates(detections):
+def competing_labels(weaker, stronger):
+    # RF-DETR can return several labels for the exact same box and mask.
+    if weaker.detection_box is not None and weaker.detection_box == stronger.detection_box:
+        if weaker.box == stronger.box and np.array_equal(weaker.mask, stronger.mask):
+            return True
+    if not weaker.area or not stronger.area or stronger.score - weaker.score < 0.15:
+        return False
+    overlap = mask_intersection(weaker, stronger)
+    return overlap >= 0.80 * (weaker.area + stronger.area - overlap)
+
+
+def suppress_duplicates(detections, *, exclusive_classes=False):
     by_class = {}
     kept = []
     for detection in sorted(detections, key=lambda item: item.score, reverse=True):
         same_class = by_class.setdefault(detection.class_id, [])
         if any(duplicate(detection, previous) for previous in same_class):
+            continue
+        if exclusive_classes and any(
+            previous.class_id != detection.class_id and competing_labels(detection, previous)
+            for previous in kept
+        ):
             continue
         same_class.append(detection)
         kept.append(detection)
