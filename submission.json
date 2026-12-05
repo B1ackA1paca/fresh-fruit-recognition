@@ -1,0 +1,9 @@
+{
+  "model": "RF-DETR-Seg Medium",
+  "weights": "weights/fresh-medium.pth",
+  "sha256": "1856c2a26628f2e24af18420ad25ccfb937ebfa45c6c5e90c4b44eceb63d8ab9",
+  "confidence": 0.35,
+  "max_side": 1280,
+  "working_iou": 0.5,
+  "classes": ["apple", "banana", "pear", "orange"]
+}

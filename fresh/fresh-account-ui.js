@@ -25,8 +25,8 @@ async function encode(canvas) {
 async function recordBody(record) {
   if (!record.original) throw new Error("invalidImage");
   const [original, marked] = await Promise.all([encode(record.original), record.marked ? encode(record.marked) : null]);
-  const {id, kind, mode, title, counts, targets, shown} = record;
-  const header = JSON.stringify({id, kind, mode, title, counts, targets, shown, originalSize: original.size});
+  const {id, kind, mode, title, counts, targets, shown, detections} = record;
+  const header = JSON.stringify({id, kind, mode, title, counts, targets, shown, detections, originalSize: original.size});
   return new Blob(marked ? [header, "\n", original, marked] : [header, "\n", original], {type: "application/octet-stream"});
 }
 
@@ -47,6 +47,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   const secureLink = document.querySelector("#account-secure-link");
   const historySection = document.querySelector("#account-history");
   const historyDownload = document.querySelector("#history-download");
+  const historyExport = document.querySelector("#history-export");
   const historyList = document.querySelector("#history-list");
   const settings = document.querySelector("#account-settings");
   const sharingInputs = Array.from(settings.querySelectorAll('[name="history-sharing"]'));
@@ -107,6 +108,11 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     saveMessage.toggleAttribute("data-error", saveFailed);
   }
 
+  function renderHistoryDownloads() {
+    historyDownload.hidden = view !== "mine" || !records.length;
+    historyExport.hidden = historyDownload.hidden || !records.some(item => Object.hasOwn(item, "detections"));
+  }
+
   function renderAccount() {
     accountName.textContent = user ? user.username : text("guest");
     accountButton.textContent = user ? user.username[0].toUpperCase() : document.documentElement.lang === "ru" ? "Г" : "G";
@@ -119,7 +125,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     authSection.hidden = Boolean(user) || view !== "mine";
     historySection.hidden = !(view === "shared" || (view === "mine" && user));
     settings.hidden = view !== "settings" || !user;
-    historyDownload.hidden = view !== "mine" || !records.length;
+    renderHistoryDownloads();
     authForm.hidden = !secure;
     httpsMessage.hidden = secure || sessionLoading;
     secureLink.hidden = secure || !secureUrl;
@@ -186,7 +192,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
 
   function renderHistory() {
     historyList.replaceChildren();
-    historyDownload.hidden = view !== "mine" || !records.length;
+    renderHistoryDownloads();
     if (!records.length) {
       const empty = document.createElement("p");
       empty.textContent = text(historyNotice || (view === "shared" ? "emptyShared" : "emptyHistory"));
@@ -218,6 +224,9 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
       if (result.image) buttons.append(resultLink(result.image, "openImage"));
       if (view === "mine") {
         buttons.append(resultLink(result.original, "original", "fresh-original.jpg"));
+        if (Object.hasOwn(result, "detections")) {
+          buttons.append(resultLink(`/api/fresh/history/${result.id}/result.json`, "downloadResultJson", "fresh-result.json"));
+        }
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "workspace-button";

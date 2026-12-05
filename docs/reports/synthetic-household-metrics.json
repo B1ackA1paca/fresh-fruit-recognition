@@ -1,0 +1,87 @@
+{
+  "count_mae": 3.5,
+  "dataset": "synthetic-household",
+  "device": "NVIDIA GeForce RTX 3070",
+  "largest_count_errors": [
+    {
+      "absolute_error": 12,
+      "expected": 12,
+      "file": "household_lvis_000000216685_02.jpg",
+      "predicted": 0
+    },
+    {
+      "absolute_error": 11,
+      "expected": 11,
+      "file": "household_lvis_000000042585_02.jpg",
+      "predicted": 0
+    },
+    {
+      "absolute_error": 11,
+      "expected": 11,
+      "file": "household_lvis_000000042585_05.jpg",
+      "predicted": 0
+    },
+    {
+      "absolute_error": 11,
+      "expected": 12,
+      "file": "household_lvis_000000216685_08.jpg",
+      "predicted": 1
+    },
+    {
+      "absolute_error": 11,
+      "expected": 11,
+      "file": "household_lvis_000000522977_02.jpg",
+      "predicted": 0
+    }
+  ],
+  "mAP50": 0.3671738303359801,
+  "mAP50_95": 0.3027113713438265,
+  "macro_f1": 0.31489877272629585,
+  "median_ms_per_photo": 21.57765708398074,
+  "negative_photos": 18,
+  "per_class": {
+    "apple": {
+      "count_mae": 0.8651685393258427,
+      "f1": 0.52,
+      "objects": 233,
+      "precision": 0.6227544910179641,
+      "recall": 0.44635193133047213
+    },
+    "banana": {
+      "count_mae": 1.3651685393258426,
+      "f1": 0.16835016835016836,
+      "objects": 268,
+      "precision": 0.8620689655172413,
+      "recall": 0.09328358208955224
+    },
+    "orange": {
+      "count_mae": 1.1853932584269662,
+      "f1": 0.4875239923224568,
+      "objects": 304,
+      "precision": 0.5852534562211982,
+      "recall": 0.41776315789473684
+    },
+    "pear": {
+      "count_mae": 1.0617977528089888,
+      "f1": 0.08372093023255814,
+      "objects": 192,
+      "precision": 0.391304347826087,
+      "recall": 0.046875
+    }
+  },
+  "photos": 178,
+  "settings": {
+    "classes": [
+      "apple",
+      "banana",
+      "pear",
+      "orange"
+    ],
+    "confidence": 0.35,
+    "max_side": 1280,
+    "model": "RF-DETR-Seg Medium",
+    "sha256": "1856c2a26628f2e24af18420ad25ccfb937ebfa45c6c5e90c4b44eceb63d8ab9",
+    "weights": "weights/fresh-medium.pth",
+    "working_iou": 0.5
+  }
+}

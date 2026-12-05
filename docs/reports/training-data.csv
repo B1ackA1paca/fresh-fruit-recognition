@@ -1,0 +1,6 @@
+split,source,photos,negative_photos,orange,banana,apple,pear
+train,Kaggle,499,176,35,87,198,67
+train,LVIS/COCO,3210,0,13034,50552,17451,1069
+train,Open Images,1289,0,2140,529,1095,291
+val,Open Images,322,0,518,124,299,64
+test,Open Images,691,0,1135,282,681,144

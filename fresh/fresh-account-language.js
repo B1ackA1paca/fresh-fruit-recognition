@@ -17,6 +17,8 @@ window.freshAccountCopy = {
   register: ["Create an account", "Зарегистрироваться"],
   signOut: ["Sign out", "Выйти"],
   downloadHistory: ["Download ZIP", "Скачать ZIP"],
+  downloadHistoryJson: ["Download history JSON", "Скачать историю в JSON"],
+  downloadResultJson: ["Download result JSON", "Скачать запись в JSON"],
   sharing: ["History visibility", "Доступ к истории"],
   privateHistory: ["Only me", "Только мне"],
   publicHistory: ["All visitors", "Всем посетителям"],

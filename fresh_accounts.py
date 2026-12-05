@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS results (
     counts TEXT NOT NULL,
     targets TEXT NOT NULL,
     shown TEXT NOT NULL,
+    detections TEXT NOT NULL DEFAULT '[]',
     created INTEGER NOT NULL,
     original BLOB NOT NULL,
     marked BLOB,
@@ -114,6 +115,22 @@ def count_map(value, minimum):
     return value
 
 
+def saved_detections(value):
+    if not isinstance(value, list) or len(value) > 100:
+        raise ValueError
+    result = []
+    for entry in value:
+        name, confidence, box = entry["class"], entry["confidence"], entry["box"]
+        if (not isinstance(name, str) or type(confidence) not in (int, float) or not 0 <= confidence <= 1
+                or not isinstance(box, list) or len(box) != 4
+                or not all(type(point) in (int, float) and 0 <= point <= 1 for point in box)
+                or box[2] <= box[0] or box[3] <= box[1]):
+            raise ValueError
+        count_map({name: 1}, 1)
+        result.append({"class": name, "confidence": confidence, "box": box})
+    return result
+
+
 def clean_jpeg(data):
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise AccountError(400, "invalidImage")
@@ -140,8 +157,11 @@ class FreshAccounts:
         with self.database() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
-            if not any(column["name"] == "shown" for column in db.execute("PRAGMA table_info(results)")):
-                db.execute("ALTER TABLE results ADD COLUMN shown TEXT NOT NULL DEFAULT '[]'")
+            db.execute("BEGIN IMMEDIATE")
+            columns = {column["name"] for column in db.execute("PRAGMA table_info(results)")}
+            for name in ("shown", "detections"):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE results ADD COLUMN {name} TEXT NOT NULL DEFAULT '[]'")
 
     @contextmanager
     def database(self):
@@ -265,6 +285,7 @@ class FreshAccounts:
         if not public:
             result["title"] = row["title"]
             result["original"] = f"{file_root}/original"
+            result["detections"] = json.loads(row["detections"])
         return result
 
     def save_result(self, account, data):
@@ -285,6 +306,7 @@ class FreshAccounts:
             title = "".join(char for char in title if not unicodedata.category(char).startswith("C")).strip()
             counts = count_map(meta["counts"], 0)
             targets = count_map(meta["targets"], 1)
+            detections = saved_detections(meta.get("detections", []))
             shown = meta["shown"]
             if not isinstance(shown, list) or len(shown) > 80 or any(not isinstance(name, str) or name not in counts for name in shown):
                 raise ValueError
@@ -301,14 +323,15 @@ class FreshAccounts:
             if size >= MAX_RESULTS and not db.execute("SELECT 1 FROM results WHERE id=? AND account_id=?", (result_id, account["id"])).fetchone():
                 raise AccountError(409, "historyFull")
             db.execute(
-                "INSERT INTO results(id,account_id,kind,mode,title,counts,targets,shown,created,original,marked) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(account_id,id) DO NOTHING",
-                (result_id, account["id"], kind, mode, title, json_bytes(counts), json_bytes(targets), json_bytes(shown), int(time.time()), original, marked)
+                "INSERT INTO results(id,account_id,kind,mode,title,counts,targets,shown,detections,created,original,marked) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(account_id,id) DO NOTHING",
+                (result_id, account["id"], kind, mode, title, json_bytes(counts), json_bytes(targets),
+                 json_bytes(shown), json_bytes(detections), int(time.time()), original, marked),
             )
         return {"id": result_id}
 
     def list_results(self, account=None):
-        fields = "r.id,r.kind,r.mode,r.title,r.counts,r.targets,r.shown,r.created,r.marked IS NOT NULL AS has_marked"
+        fields = "r.id,r.kind,r.mode,r.title,r.counts,r.targets,r.shown,r.detections,r.created,r.marked IS NOT NULL AS has_marked"
         with self.database() as db:
             if account is None:
                 rows = db.execute(
@@ -375,7 +398,7 @@ def handle_account_api(handler, path):
             return handler.json_response(200, {"user": store.user(account) if account else None, "secure": bool(secure), "secureUrl": handler.public_https()})
         if method == "GET" and route == "shared":
             return handler.json_response(200, {"results": store.list_results()})
-        match = re.fullmatch(r"(shared|history)/([a-f0-9]{32})(?:/(image|original))?", route)
+        match = re.fullmatch(r"(shared|history)/([a-f0-9]{32})(?:/(image|original|result\.json))?", route)
         if method == "GET" and match and match[1] == "shared" and match[3] == "image":
             return handler.send_data(200, store.result_image(match[2], False), "image/jpeg")
         if method == "POST" and route in ("register", "login"):
@@ -408,8 +431,16 @@ def handle_account_api(handler, path):
             return handler.json_response(201, saved)
         if method == "GET" and route == "export":
             return handler.send_data(200, store.export(account), "application/zip", filename="fresh-history.zip")
+        if method == "GET" and route == "export.json":
+            return handler.send_data(200, json_bytes({"results": store.list_results(account)}),
+                                     "application/json; charset=utf-8", filename="fresh-history.json")
         if match and match[1] == "history":
-            if method == "GET" and match[3]:
+            if method == "GET" and match[3] == "result.json":
+                result = next((item for item in store.list_results(account) if item["id"] == match[2]), None)
+                if result is None:
+                    raise AccountError(404, "notFound")
+                return handler.send_data(200, json_bytes(result), "application/json; charset=utf-8", filename="fresh-result.json")
+            if method == "GET" and match[3] in ("image", "original"):
                 return handler.send_data(200, store.result_image(match[2], match[3] == "original", account), "image/jpeg")
             if method == "DELETE" and not match[3]:
                 with store.database() as db:

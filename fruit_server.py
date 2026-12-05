@@ -105,10 +105,10 @@ class InferenceBusy(Exception):
 
 
 class Predictor:
-    def __init__(self, device, worker):
+    def __init__(self, device, worker, *, media_variant=None):
         self.device = device
         self.worker = worker
-        self.media_variant = variants().get("medium-new")
+        self.media_variant = media_variant or variants().get("medium-new")
         try:
             self.previous = nano_checkpoint(RUNS)
         except FileNotFoundError:
@@ -172,7 +172,7 @@ class Predictor:
         name = "Новая Nano" if weights != self.previous else "Предыдущая Nano"
         return self.model, name
 
-    def infer(self, frame, variant):
+    def infer(self, frame, variant, *, confidence=CONFIDENCE):
         if variant is None and self.previous is None:
             variant = self.media_variant
         if variant is None:
@@ -185,13 +185,12 @@ class Predictor:
             if variant.pretrained:
                 name += " · COCO"
             cutoffs = {}
-        predictions = model.predict(frame) if variant and not variant.model else model.predict(frame, threshold=CONFIDENCE)
+        predictions = model.predict(frame) if variant and not variant.model else model.predict(frame, threshold=confidence)
         accepted = [
             obj for obj in located_masks(predictions, keep_box_only=True)
-            if obj.score >= cutoffs.get(NAMES[obj.class_id], CONFIDENCE)
+            if obj.score >= cutoffs.get(NAMES[obj.class_id], confidence)
         ]
-        exclusive_classes = variant is not None and variant.key == "medium-new"
-        detections = suppress_duplicates((obj for obj in accepted if obj.area), exclusive_classes=exclusive_classes)
+        detections = suppress_duplicates(obj for obj in accepted if obj.area)
         frame_area = frame.shape[0] * frame.shape[1]
         if (
             variant is None and len(detections) <= 1 and max(frame.shape[:2]) >= 400
@@ -203,7 +202,7 @@ class Predictor:
                 name = DENSE_LABEL if not detections else f"{name} + Medium"
                 detections = suppress_duplicates([*detections, *dense])
         box_only = [obj for obj in accepted if not obj.area]
-        boxes = suppress_duplicates([*detections, *box_only], exclusive_classes=exclusive_classes) if box_only else detections
+        boxes = suppress_duplicates([*detections, *box_only]) if box_only else detections
         return name, detections, boxes
 
     def predict(self, frame, variant, *, geometry=False, media=False):

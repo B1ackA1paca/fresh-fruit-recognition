@@ -1,0 +1,194 @@
+[2026-12-05 16:06:15] [INFO] rf-detr - File ~/.cache/roboflow/models/rf-detr-seg-medium.pt already exists with correct MD5 hash.
+[2026-12-05 16:06:15] [INFO] rf-detr - File ~/.cache/roboflow/models/rf-detr-seg-medium.pt already exists with correct MD5 hash.
+[2026-12-05 16:06:16] [INFO] rf-detr - File ~/.cache/roboflow/models/rf-detr-seg-medium.pt already exists with correct MD5 hash.
+[2026-12-05 16:06:16] [WARNING] rf-detr - Checkpoint has 90 classes but model is configured for 4. The detection head will be re-initialized to 4 classes.
+Using bfloat16 Automatic Mixed Precision (AMP)
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+~/ml_env/lib/python3.14/site-packages/lightning_fabric/loggers/csv_logs.py:268: Experiment logs directory ./runs/fruit_experiments/four/RF-DETR-Seg-M/official-6875ef92178cc462/fit/ exists and is not empty. Previous log files in this directory will be deleted when the new ones are saved!
+~/ml_env/lib/python3.14/site-packages/rfdetr/datasets/yolo.py:1598: UserWarning: RF-DETR has changed the default training augmentation backend from Albumentations (cv2 INTER_LINEAR, no antialias) to torchvision (BILINEAR + antialias=True). Pixel values will differ slightly from previous versions; mAP may drift on existing benchmarks. To restore the previous behaviour, install rfdetr[augment] and pass aug_config=AUG_CONFIG from rfdetr.datasets.aug_configs.
+  transforms=make_coco_transforms_square_div_64(
+creating index...
+index created!
+creating index...
+index created!
+~/ml_env/lib/python3.14/site-packages/pytorch_lightning/callbacks/model_checkpoint.py:881: Checkpoint directory ./runs/fruit_experiments/four/RF-DETR-Seg-M/official-6875ef92178cc462/fit exists and is not empty.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Loading `train_dataloader` to estimate number of stepping batches.
+~/ml_env/lib/python3.14/site-packages/pytorch_lightning/utilities/_pytree.py:21: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+~/ml_env/lib/python3.14/site-packages/pytorch_lightning/utilities/model_summary/model_summary.py:242: Precision bf16-mixed is not supported by the model summary.  Estimated model size in MB will not be accurate. Using 32 bits instead.
+┏━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name        ┃ Type         ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ model       │ LWDETR       │ 35.4 M │ train │     0 │
+│ 1 │ criterion   │ SetCriterion │      0 │ train │     0 │
+│ 2 │ postprocess │ PostProcess  │      0 │ train │     0 │
+└───┴─────────────┴──────────────┴────────┴───────┴───────┘
+Trainable params: 35.4 M
+Non-trainable params: 0
+Total params: 35.4 M
+Total estimated model params size (MB): 141.539
+Modules in train mode: 535
+Modules in eval mode: 0
+Total FLOPs: 0
+Seed set to 42
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 1/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.0000 │ 0.0000 │ 0.0000 │ 0.0000 │ 0.0000 │ 0.0000 │ 0.0000 │ 0.0000 │ 0.0000
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 1/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.5830 │ 0.6606 │ 0.6387 │ 0.8833 │ 0.5969 │ 0.6740 │ 0.5466 │ 0.5217 │ 0.6523
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+Эпоха 1 · бытовая val · 178 фото
+RF-DETR-Seg-M · epoch-1 · val · 178 фото
+~/ml_env/lib/python3.14/site-packages/rfdetr/detr.py:970: FutureWarning: Use a size-specific class such as `RFDETRSmall` instead (see the migration guide).
+  getattr(variant_obj, "__name__", symbol): variant_obj
+~/ml_env/lib/python3.14/site-packages/rfdetr/detr.py:970: FutureWarning: The `RFDETRLargeDeprecated` was deprecated since v1.7.0. It will be removed in v2.0.0.
+  getattr(variant_obj, "__name__", symbol): variant_obj
+~/ml_env/lib/python3.14/site-packages/rfdetr/detr.py:970: FutureWarning: Use a size-specific segmentation class such as `RFDETRSegSmall` instead (see the migration guide).
+  getattr(variant_obj, "__name__", symbol): variant_obj
+[2026-12-05 16:13:47] [WARNING] rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
+RF-DETR-Seg-M · epoch-1 · val · 131/178 фото
+Эпоха 1 · реальная val 0.522 · бытовая val 0.293 · без улучшения 0/4
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 2/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.6031 │ 0.6819 │ 0.6547 │ 0.8899 │ 0.6161 │ 0.6786 │ 0.5733 │ 0.5429 │ 0.6723
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+Эпоха 2 · бытовая val · 178 фото
+RF-DETR-Seg-M · epoch-2 · val · 178 фото
+[2026-12-05 16:21:42] [WARNING] rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
+RF-DETR-Seg-M · epoch-2 · val · 128/178 фото
+Эпоха 2 · реальная val 0.543 · бытовая val 0.288 · без улучшения 0/4
+[2026-12-05 16:22:40] [INFO] rf-detr - Best EMA metric improved to 0.5429 (epoch 1)
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 3/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.5956 │ 0.6727 │ 0.6397 │ 0.8980 │ 0.6084 │ 0.5709 │ 0.6610 │ 0.5341 │ 0.6621
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+Эпоха 3 · бытовая val · 178 фото
+RF-DETR-Seg-M · epoch-3 · val · 178 фото
+[2026-12-05 16:29:41] [WARNING] rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
+RF-DETR-Seg-M · epoch-3 · val · 128/178 фото
+Эпоха 3 · реальная val 0.534 · бытовая val 0.255 · без улучшения 1/4
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 4/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.5804 │ 0.6565 │ 0.6318 │ 0.8937 │ 0.5845 │ 0.5975 │ 0.5847 │ 0.5197 │ 0.6479
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+Эпоха 4 · бытовая val · 178 фото
+RF-DETR-Seg-M · epoch-4 · val · 178 фото
+[2026-12-05 16:37:40] [WARNING] rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
+RF-DETR-Seg-M · epoch-4 · val · 128/178 фото
+Эпоха 4 · реальная val 0.520 · бытовая val 0.253 · без улучшения 2/4
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 5/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.5767 │ 0.6474 │ 0.6210 │ 0.8991 │ 0.5737 │ 0.6244 │ 0.5401 │ 0.5118 │ 0.6386
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+Эпоха 5 · бытовая val · 178 фото
+RF-DETR-Seg-M · epoch-5 · val · 178 фото
+[2026-12-05 16:45:43] [WARNING] rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
+RF-DETR-Seg-M · epoch-5 · val · 125/178 фото
+Эпоха 5 · реальная val 0.512 · бытовая val 0.250 · без улучшения 3/4
+~/ml_env/lib/python3.14/site-packages/torchmetrics/utilities/prints.py:43: UserWarning: Encountered more than 100 detections in a single image. This means that certain detections with the lowest scores will be ignored, that may have an undesirable impact on performance. Please consider adjusting the `max_detection_threshold` to suit your use case. To disable this warning, set attribute class `warn_on_many_detections=False`, after initializing the metric.
+  warnings.warn(*args, **kwargs)
+                     Val (ema) (Epoch 6/6) — Overall Metrics
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━
+━┓
+┃           mAP            ┃  mAR   ┃         F1 sweep         ┃     segm mAP
+┃
+┡━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━╇━━━━━━━━┯━━━━━━━━┯━━━━━━━━╇━━━━━━━━┯━━━━━━━
+━┩
+│ 50:95  │   50   │   75   │  @100  │   F1   │  Prec  │ Recall │ 50:95  │   50
+│
+├────────┼────────┼────────┼────────┼────────┼────────┼────────┼────────┼───────
+─┤
+│ 0.5803 │ 0.6487 │ 0.6212 │ 0.8983 │ 0.5743 │ 0.5570 │ 0.6127 │ 0.5120 │ 0.6380
+│
+└────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────
+─┘
+Эпоха 6 · бытовая val · 178 фото
+RF-DETR-Seg-M · epoch-6 · val · 178 фото
+[2026-12-05 16:53:50] [WARNING] rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
+RF-DETR-Seg-M · epoch-6 · val · 120/178 фото
+Эпоха 6 · реальная val 0.512 · бытовая val 0.243 · без улучшения 4/4
+Early stopping · обе оценки проверены, приоритет у реальной val
+`Trainer.fit` stopped: `max_epochs=6` reached.
+[2026-12-05 16:54:58] [INFO] rf-detr - Best total checkpoint saved from EMA (regular=0.0000, ema=0.5429)

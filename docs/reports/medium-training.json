@@ -1,0 +1,39 @@
+{
+  "run": "20261205-160608",
+  "recorded_at": "2026-12-05T16:06:11+03:00",
+  "deadline": "2026-12-05T17:36:10+03:00",
+  "hours_configured": 1.5,
+  "model": {
+    "batch": 2,
+    "filename": "rf-detr-seg-medium.pt",
+    "image_size": 432,
+    "name": "RF-DETR-Seg-M",
+    "rf_class": "RFDETRSegMedium"
+  },
+  "options": {
+    "device": "cuda:0",
+    "epochs": 6,
+    "experiment": "20261205-160608",
+    "freeze_backbone": false,
+    "household_val": ".fruit_experiments/household-val",
+    "max_batch": 2,
+    "official_finetune": true,
+    "patience": 4,
+    "seed": 42,
+    "workers": 2
+  },
+  "initial_weights": {
+    "file": "rf-detr-seg-medium.pt",
+    "sha256": "3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58"
+  },
+  "final_weights": {
+    "file": "fresh-medium.pth",
+    "sha256": "1856c2a26628f2e24af18420ad25ccfb937ebfa45c6c5e90c4b44eceb63d8ab9"
+  },
+  "photos": {
+    "test": 691,
+    "train": 4998,
+    "val": 322
+  },
+  "validation_noise": "mild"
+}

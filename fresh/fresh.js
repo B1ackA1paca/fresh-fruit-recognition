@@ -1,6 +1,6 @@
 import {drawDetections, FrameRecognition} from "./fresh-media.js?v=4";
 import {createChecklist} from "./fresh-checklist.js?v=1";
-import {attachAccounts} from "./fresh-account-ui.js?v=2";
+import {attachAccounts} from "./fresh-account-ui.js?v=4";
 import {attachStatistics} from "./fresh-statistics.js";
 import {attachAnnotations, trackHiddenDetections} from "./fresh-annotations.js";
 import {attachCalorieCalculator} from "./fresh-calories.js";
@@ -336,6 +336,25 @@ function makeResultId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("");
 }
 
+function captureDetections(frame) {
+  const {width, height} = frame.result;
+  const entries = frame.legacy?.boxes || frame.result.detections || [];
+  const detections = [];
+  for (const entry of entries.slice(0, 100)) {
+    const name = fruitKey(entry?.class);
+    const box = boxCoordinates(entry);
+    if (!name || !box || !Number.isFinite(entry.confidence)) continue;
+    const normalized = box.map((point, index) => {
+      const ratio = Math.min(1, Math.max(0, point / (index % 2 ? height : width)));
+      return Number(ratio.toFixed(7));
+    });
+    if (normalized[2] > normalized[0] && normalized[3] > normalized[1]) {
+      detections.push({class: name, confidence: entry.confidence, box: normalized});
+    }
+  }
+  return detections;
+}
+
 function captureResult() {
   if (!saveableFrame) return null;
   const {frame, source, view, counts, shown, drawing, visible} = saveableFrame;
@@ -351,6 +370,7 @@ function captureResult() {
     mode: view,
     title: mode === "photo" ? photo.source?.name || "" : mode === "video" ? videoTitle : "",
     counts: savedCounts,
+    detections: captureDetections(frame),
     shown: [...shown.keys()].filter(name => Object.hasOwn(savedCounts, name)),
     targets: checklist.snapshot(),
     original: source,
