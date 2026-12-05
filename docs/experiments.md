@@ -42,6 +42,18 @@ YOLO26s-Seg продолжили проверять после пилота. В 
 
 Позже Nano и Medium дообучили с официальных весов на расширенной выборке с Kaggle и LVIS. На 691 фото поздняя Nano получила AP масок 0,569 на оригиналах и 0,569 на лёгком шуме. У поздней Medium получились 0,568 и 0,568. Ранняя Nano сохраняла преимущество по скорости. Medium выбрали для сайта после просмотра бытовых фото и сравнения геометрии масок. Расширение набора и смена чекпоинта сами по себе давали разный эффект на разных выборках. [Сравнение Nano](reports/experiments/nano-checkpoints.csv) · [Сравнение Medium](reports/experiments/medium-checkpoints.csv)
 
+## Воспроизведение обучения
+
+Для повторения эксперимента с Medium подготовьте данные и исходные веса по ноутбуку. Выполняйте команды в Bash из корня проекта с активированным `.venv`. Передайте в `--view` путь к подготовленному набору с `train`, `val` и `test`. Аргумент `--household-val` подключает подготовленную выборку композитов для проверки. [Ноутбук](../main.ipynb) · [Параметры](reports/medium-training.json) · [Журнал](reports/medium-training.log)
+
+```bash
+python -m pip install 'rfdetr[train,augment]==1.13.0' kagglehub
+python run_nano_scratch.py --model medium --batch-size 2 --epochs 6 --hours 1.5 \
+  --output runs/fruit_experiments/medium_finetune/rebuild \
+  --view runs/fruit_experiments/nano_scratch/20261205-141804/data \
+  --household-val .fruit_experiments/household-val
+```
+
 ## Бытовые композиты и Fruits‑360
 
 Сначала проверяли модели на бытовых фонах с несколькими вставленными плодами. Затем добавили доноров Fruits‑360 с однородным фоном. Скрипт вырезает целые фрукты, меняет размеры и повороты, раскладывает экземпляры на общей сцене и строит маски с учётом перекрытий. Расширенная версия содержит 912 композитов и 23 фоновых кадра. [Генератор](../fruit_synthetic.py) · [Сценарии](../household_scenes_extra.yaml)

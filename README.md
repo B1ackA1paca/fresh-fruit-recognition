@@ -1,6 +1,6 @@
 # Fresh
 
-Сдаваемая версия закреплена тегом `hackathon-2026-12-05-v2`. [Версия проекта](https://github.com/B1ackA1paca/fresh-fruit-recognition/tree/hackathon-2026-12-05-v2) · [Демо](https://fruits.sixsevenvpn.site/) · [Презентация](docs/presentation.pdf) · [Эксперименты](docs/experiments.md)
+Сдаваемая версия закреплена тегом `hackathon-2026-12-05-v3`. [Версия проекта](https://github.com/B1ackA1paca/fresh-fruit-recognition/tree/hackathon-2026-12-05-v3) · [Демо](https://fruits.sixsevenvpn.site/) · [Презентация](docs/presentation.pdf) · [Эксперименты](docs/experiments.md)
 
 ## Идея и пользователь
 
@@ -16,17 +16,17 @@ Fresh помогает быстро сверить количество фрук
 
 [Калькулятор на телефоне](docs/screenshots/dish-weight-mobile.png)
 
-## Установка и запуск
+## Запуск с готовыми весами
 
-Локальный запуск проверен на Linux с Python 3.14. Версии пакетов закреплены в `requirements.txt`. Сохраните чекпоинт релиза в `weights/fresh-medium.pth`. Для запуска используются готовые веса. [Скачать чекпоинт](https://github.com/B1ackA1paca/fresh-fruit-recognition/releases/download/v1.0.0/fresh-medium.pth)
+Локальный запуск проверен на Linux с Python 3.14. Все терминальные команды рассчитаны на **Bash**. Если у вас другая оболочка, введите `bash` в каждом терминале перед выполнением команд. Версии пакетов закреплены в `requirements.txt`.
 
 ```bash
-git clone --branch hackathon-2026-12-05-v2 https://github.com/B1ackA1paca/fresh-fruit-recognition.git
+git clone --branch hackathon-2026-12-05-v3 https://github.com/B1ackA1paca/fresh-fruit-recognition.git
 cd fresh-fruit-recognition
 mkdir -p weights
 ```
 
-После загрузки чекпоинта запустите сервер модели из корня проекта.
+Скачайте готовый `fresh-medium.pth` из релиза и положите его в `weights/fresh-medium.pth`. Затем запустите сервер модели из корня проекта. [Скачать чекпоинт](https://github.com/B1ackA1paca/fresh-fruit-recognition/releases/download/v1.0.0/fresh-medium.pth)
 
 ```bash
 python -m venv .venv
@@ -35,7 +35,7 @@ python -m pip install -r requirements.txt
 python fruit_server.py --directory .fruit_experiments/site --device cpu
 ```
 
-Оставьте сервер модели запущенным и откройте второй терминал. Для GPU с установленным PyTorch для CUDA подходит `--device cuda:0`.
+Для GPU с установленным PyTorch для CUDA укажите `--device cuda:0` в команде `fruit_server.py`. Оставьте сервер модели запущенным, откройте тот же каталог проекта во втором терминале и запустите веб-приложение.
 
 ```bash
 source .venv/bin/activate
@@ -79,15 +79,7 @@ SQLite создаётся по пути, переданному в `--database`.
 
 RF-DETR-Seg Medium дообучалась на четырёх классах с исходного `rf-detr-seg-medium.pt`. Запуск от 5 декабря 2026 года использовал 6 эпох, максимальный batch 2, seed 42, patience 4 и незамороженный backbone. По маскам извлекаются видимые границы экземпляров. При пересекающихся предсказаниях одного класса сильнее перекрывающиеся дубли подавляются.
 
-Команда воспроизведения запуска после подготовки данных и исходных весов по ноутбуку приведена ниже. Аргумент `--view` указывает на готовую структуру с `train`, `val` и `test`. [Параметры запуска и хеши весов](docs/reports/medium-training.json) · [Журнал обучения](docs/reports/medium-training.log)
-
-```bash
-python -m pip install 'rfdetr[train,augment]==1.13.0' kagglehub
-python run_nano_scratch.py --model medium --batch-size 2 --epochs 6 --hours 1.5 \
-  --output runs/fruit_experiments/medium_finetune/rebuild \
-  --view runs/fruit_experiments/nano_scratch/20261205-141804/data \
-  --household-val .fruit_experiments/household-val
-```
+Параметры, журнал и команда повторного обучения доступны в материалах эксперимента. [Воспроизведение обучения](docs/experiments.md#воспроизведение-обучения) · [Параметры запуска и хеши весов](docs/reports/medium-training.json) · [Журнал обучения](docs/reports/medium-training.log)
 
 ## Проверка качества
 
