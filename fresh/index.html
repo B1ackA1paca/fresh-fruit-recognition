@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="fresh.css?v=14">
   <link rel="stylesheet" href="fresh-workspace.css?v=1">
   <script src="fresh-language.js?v=13" defer></script>
-  <script src="fresh-account-language.js?v=3" defer></script>
-  <script src="fresh.js?v=19" type="module"></script>
+  <script src="fresh-account-language.js?v=5" defer></script>
+  <script src="fresh.js?v=21" type="module"></script>
 </head>
 <body>
   <main>
@@ -286,6 +286,7 @@
       <div class="account-buttons history-actions">
         <a href="/api/fresh/export.json" id="history-export" class="action" data-copy="downloadHistoryJson" download>Download history JSON</a>
         <a href="/api/fresh/export" id="history-download" class="action" data-copy="downloadHistory" download>Download ZIP</a>
+        <button type="button" class="workspace-button" id="clear-video-history" data-copy="clearVideoHistory" hidden>Clear my videos</button>
       </div>
       <div id="history-list" class="history-list"></div>
     </section>

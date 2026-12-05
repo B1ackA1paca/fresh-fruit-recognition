@@ -182,6 +182,45 @@ class FreshTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual([row["counts"] for row in json.loads(body)["results"]], [{"pear": 1}])
 
+    def test_clear_and_shared_delete_only_affect_the_owners_videos(self):
+        with tempfile.TemporaryDirectory() as directory:
+            photo = image_bytes("JPEG")
+            with account_server(Path(directory) / "fresh.sqlite3") as port:
+                cookies = {}
+                for owner in ("privateuser", "shareduser"):
+                    status, headers, _ = request(port, "register", method="POST", body=json.dumps({
+                        "username": owner, "password": "local-test-password",
+                    }).encode())
+                    self.assertEqual(status, 200)
+                    cookies[owner] = headers["Set-Cookie"].split(";", 1)[0]
+                private, shared = cookies["privateuser"], cookies["shareduser"]
+                for index, (cookie, kind) in enumerate(((private, "photo"), (private, "live"),
+                                                       (private, "video"), (private, "video"), (shared, "video"),
+                                                       (shared, "video"), (shared, "photo")), 1):
+                    record = {"id": f"{index:032x}", "title": "sample", "kind": kind, "mode": "boxes",
+                              "counts": {}, "targets": {}, "shown": [], "originalSize": len(photo)}
+                    payload = json.dumps(record).encode() + b"\n" + photo
+                    self.assertEqual(request(port, "history", method="POST", body=payload,
+                                             cookie=cookie, mime="application/octet-stream")[0], 201)
+                self.assertEqual(request(port, "sharing", method="POST", body=b'{"sharing":true}', cookie=shared)[0], 200)
+                wrong = request(port, "history/videos", method="DELETE", body=b'{"owner":"shareduser"}', cookie=private)
+                self.assertEqual(wrong[0], 401)
+                cleared = request(port, "history/videos", method="DELETE", body=b'{"owner":"privateuser"}', cookie=private)
+                self.assertEqual((cleared[0], json.loads(cleared[2])), (200, {"deleted": 2}))
+                own = json.loads(request(port, "history", cookie=private)[2])["results"]
+                public = json.loads(request(port, "shared")[2])["results"]
+                self.assertCountEqual([row["kind"] for row in own], ["photo", "live"])
+                self.assertCountEqual([row["id"] for row in public], [f"{n:032x}" for n in (5, 6, 7)])
+                self.assertTrue(all("canDelete" not in row for row in public))
+                owner_view = json.loads(request(port, "shared", cookie=shared)[2])["results"]
+                self.assertCountEqual([r["id"] for r in owner_view if r.get("canDelete")], [f"{n:032x}" for n in (5, 6)])
+                self.assertEqual(request(port, f"shared/{5:032x}", method="DELETE", cookie=private)[0], 404)
+                self.assertEqual(request(port, f"shared/{7:032x}", method="DELETE", cookie=shared)[0], 404)
+                self.assertEqual(request(port, f"shared/{5:032x}", method="DELETE", cookie=shared)[0], 200)
+                cleared_shared = request(port, "history/videos", method="DELETE", body=b'{"owner":"shareduser"}', cookie=shared)
+                self.assertEqual((cleared_shared[0], json.loads(cleared_shared[2])), (200, {"deleted": 1}))
+                self.assertEqual([row["id"] for row in json.loads(request(port, "shared")[2])["results"]], [f"{7:032x}"])
+
     def test_yolo_box_and_mask_labels(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "test.txt"

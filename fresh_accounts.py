@@ -355,8 +355,8 @@ class FreshAccounts:
             )
         return {"id": result_id}
 
-    def list_results(self, account=None):
-        fields = "r.id,r.kind,r.mode,r.title,r.counts,r.targets,r.shown,r.detections,r.created,r.marked IS NOT NULL AS has_marked"
+    def list_results(self, account=None, *, viewer=None):
+        fields = "r.id,r.account_id,r.kind,r.mode,r.title,r.counts,r.targets,r.shown,r.detections,r.created,r.marked IS NOT NULL AS has_marked"
         with self.database() as db:
             if account is None:
                 rows = db.execute(
@@ -367,7 +367,13 @@ class FreshAccounts:
                 rows = db.execute(
                     f"SELECT {fields} FROM results r WHERE r.account_id=? ORDER BY r.created DESC,r.id DESC", (account["id"],)
                 ).fetchall()
-        return [self.metadata(row, public=account is None) for row in rows]
+        results = []
+        for row in rows:
+            result = self.metadata(row, public=account is None)
+            if account is None and viewer and row["kind"] == "video" and row["account_id"] == viewer["id"]:
+                result["canDelete"] = True
+            results.append(result)
+        return results
 
     def result_image(self, result_id, original, account=None):
         field = "r.original" if original else "COALESCE(r.marked,r.original)" if account is not None else "r.marked"
@@ -422,7 +428,7 @@ def handle_account_api(handler, path):
             account = store.account(token)
             return handler.json_response(200, {"user": store.user(account) if account else None, "secure": bool(secure), "secureUrl": handler.public_https()})
         if method == "GET" and route == "shared":
-            return handler.json_response(200, {"results": store.list_results()})
+            return handler.json_response(200, {"results": store.list_results(viewer=store.account(token))})
         match = re.fullmatch(r"(shared|history)/([a-f0-9]{32})(?:/(image|original|result\.json))?", route)
         if method == "GET" and match and match[1] == "shared" and match[3] == "image":
             return handler.send_data(200, store.result_image(match[2], False), "image/jpeg")
@@ -454,6 +460,12 @@ def handle_account_api(handler, path):
                 raise AccountError(415, "invalidRequest")
             saved = store.save_result(account, handler.read_body(MAX_RESULT_BYTES))
             return handler.json_response(201, saved)
+        if method == "DELETE" and route == "history/videos":
+            if handler.json_body().get("owner") != account["username"]:
+                raise AccountError(401, "signInRequired")
+            with store.database() as db:
+                deleted = db.execute("DELETE FROM results WHERE account_id=? AND kind='video'", (account["id"],)).rowcount
+            return handler.json_response(200, {"deleted": deleted})
         if method == "GET" and route == "export":
             return handler.send_data(200, store.export(account), "application/zip", filename="fresh-history.zip")
         if method == "GET" and route == "export.json":
@@ -467,11 +479,14 @@ def handle_account_api(handler, path):
                 return handler.send_data(200, json_bytes(result), "application/json; charset=utf-8", filename="fresh-result.json")
             if method == "GET" and match[3] in ("image", "original"):
                 return handler.send_data(200, store.result_image(match[2], match[3] == "original", account), "image/jpeg")
-            if method == "DELETE" and not match[3]:
-                with store.database() as db:
-                    if not db.execute("DELETE FROM results WHERE id=? AND account_id=?", (match[2], account["id"])).rowcount:
-                        raise AccountError(404, "notFound")
-                return handler.json_response(200, {"deleted": True})
+        if method == "DELETE" and match and not match[3]:
+            query = "DELETE FROM results WHERE id=? AND account_id=?"
+            if match[1] == "shared":
+                query += " AND kind='video' AND EXISTS (SELECT 1 FROM accounts WHERE id=results.account_id AND sharing=1)"
+            with store.database() as db:
+                if not db.execute(query, (match[2], account["id"])).rowcount:
+                    raise AccountError(404, "notFound")
+            return handler.json_response(200, {"deleted": True})
         raise AccountError(404, "notFound")
     except AccountError as error:
         handler.close_connection = True

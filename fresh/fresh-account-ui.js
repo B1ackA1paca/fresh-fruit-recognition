@@ -48,6 +48,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   const historySection = document.querySelector("#account-history");
   const historyDownload = document.querySelector("#history-download");
   const historyExport = document.querySelector("#history-export");
+  const clearVideos = document.querySelector("#clear-video-history");
   const historyList = document.querySelector("#history-list");
   const settings = document.querySelector("#account-settings");
   const sharingInputs = Array.from(settings.querySelectorAll('[name="history-sharing"]'));
@@ -67,8 +68,11 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   let historyNotice = "";
   let records = [];
   const saves = new Map();
+  const videoUploads = new Set();
   let resultId = "";
+  let resultKind = "";
   let resultHasFruit = false;
+  let clearingVideos = false;
   let formBusy = false;
 
   async function api(route, method = "GET", body) {
@@ -102,9 +106,11 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     saveMessage.toggleAttribute("data-error", Boolean(saved?.error));
   }
 
-  function renderHistoryDownloads() {
+  function renderHistoryActions() {
     historyDownload.hidden = view !== "mine" || !records.length;
     historyExport.hidden = historyDownload.hidden || !records.some(item => Object.hasOwn(item, "detections"));
+    clearVideos.hidden = view !== "mine" || !user || !records.some(item => item.kind === "video");
+    clearVideos.disabled = clearingVideos;
   }
 
   function renderAccount() {
@@ -119,7 +125,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     authSection.hidden = Boolean(user) || view !== "mine";
     historySection.hidden = !(view === "shared" || (view === "mine" && user));
     settings.hidden = view !== "settings" || !user;
-    renderHistoryDownloads();
+    renderHistoryActions();
     authForm.hidden = !secure;
     httpsMessage.hidden = secure || sessionLoading;
     secureLink.hidden = secure || !secureUrl;
@@ -186,7 +192,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
 
   function renderHistory() {
     historyList.replaceChildren();
-    renderHistoryDownloads();
+    renderHistoryActions();
     if (!records.length) {
       const empty = document.createElement("p");
       empty.textContent = text(historyNotice || (view === "shared" ? "emptyShared" : "emptyHistory"));
@@ -221,6 +227,8 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
         if (Object.hasOwn(result, "detections")) {
           buttons.append(resultLink(`/api/fresh/history/${result.id}/result.json`, "downloadResultJson", "fresh-result.json"));
         }
+      }
+      if (view === "mine" || result.canDelete) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "workspace-button";
@@ -303,8 +311,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   async function uploadRecord(body, owner, retry = true) {
     if (user?.username !== owner) return false;
     try {
-      await api("history", "POST", body);
-      return true;
+      return await api("history", "POST", body);
     } catch (error) {
       if (!retry || !["accountUnavailable", "tryLater"].includes(error.message)) throw error;
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -313,24 +320,28 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   }
 
   async function saveCurrent() {
-    if (!resultId || !user || sessionLoading) return;
+    if (!resultId || !user || sessionLoading || (resultKind === "video" && clearingVideos)) return;
     const owner = user.username;
     const key = `${owner}:${resultId}`;
     const previous = saves.get(key);
-    if (previous && (previous.hasFruit || !resultHasFruit)) return;
+    if (previous && (previous.removed || previous.hasFruit || !resultHasFruit)) return;
 
-    const state = {notice: "savingResult", hasFruit: resultHasFruit, error: false};
+    const state = {owner, kind: resultKind, notice: "savingResult", hasFruit: resultHasFruit, error: false};
     saves.set(key, state);
     renderSave();
+    let upload;
     try {
       const current = getSnapshot();
       const record = {...current, owner, original: fileSnapshot(current?.original), marked: fileSnapshot(current?.marked)};
       if (!record.original) throw new Error("invalidImage");
-      const uploaded = await uploadRecord(await recordBody(record), owner);
+      upload = recordBody(record).then(body => uploadRecord(body, owner));
+      if (state.kind === "video") videoUploads.add(upload);
+      const uploaded = await upload;
       if (!uploaded) {
         if (saves.get(key) === state) saves.delete(key);
         return;
       }
+      state.savedId = uploaded.id;
       state.notice = "resultSaved";
       if (user?.username !== owner) return;
       refreshStatistics();
@@ -345,6 +356,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
         renderAccount();
       }
     } finally {
+      videoUploads.delete(upload);
       renderSave();
     }
   }
@@ -434,15 +446,63 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
 
   historyList.addEventListener("click", async event => {
     const button = event.target.closest("[data-delete]");
-    if (!button || view !== "mine" || !window.confirm(text("confirmRemove"))) return;
+    const result = records.find(item => item.id === button?.dataset.delete);
+    if (!user || !result || (view !== "mine" && !result.canDelete)
+        || (result.kind === "video" && clearingVideos) || !window.confirm(text("confirmRemove"))) return;
+    const owner = user.username;
+    const scope = view === "shared" ? "shared" : "history";
+    const video = result.kind === "video";
     button.disabled = true;
+    if (video) clearingVideos = true;
+    renderHistoryActions();
     try {
-      await api(`history/${button.dataset.delete}`, "DELETE");
+      if (video) await Promise.allSettled(videoUploads);
+      if (user?.username !== owner) return;
+      await api(`${scope}/${result.id}`, "DELETE");
+      if (video) forgetVideos(owner, result.id);
       refreshStatistics();
       await loadHistory();
     } catch (error) {
       showNotice(error.message, true);
+    } finally {
+      if (video) clearingVideos = false;
       button.disabled = false;
+      renderHistoryActions();
+      renderSave();
+    }
+  });
+
+  function forgetVideos(owner, id) {
+    for (const state of saves.values()) {
+      if (state.owner === owner && state.kind === "video" && (!id || state.savedId === id)) {
+        state.removed = true;
+        state.notice = "";
+        state.error = false;
+      }
+    }
+  }
+
+  clearVideos.addEventListener("click", async () => {
+    if (view !== "mine" || !user || clearVideos.disabled || !window.confirm(text("confirmClearVideoHistory"))) return;
+    const owner = user.username;
+    clearingVideos = true;
+    renderHistoryActions();
+    try {
+      await Promise.allSettled(videoUploads);
+      if (user?.username !== owner) return;
+      await api("history/videos", "DELETE", {owner});
+      forgetVideos(owner);
+      refreshStatistics();
+      if (view === "mine" && user?.username === owner) {
+        await loadHistory();
+        showNotice("videoHistoryCleared");
+      }
+    } catch (error) {
+      if (user?.username === owner) showNotice(error.message, true);
+    } finally {
+      clearingVideos = false;
+      renderHistoryActions();
+      renderSave();
     }
   });
 
@@ -457,9 +517,10 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
 
   renderAccount();
   return {
-    resultAvailable(id, hasFruit = false) {
-      if (resultId === id && resultHasFruit === hasFruit) return;
+    resultAvailable(id, kind = "", hasFruit = false) {
+      if (resultId === id && resultKind === kind && resultHasFruit === hasFruit) return;
       resultId = id;
+      resultKind = kind;
       resultHasFruit = hasFruit;
       renderSave();
       saveCurrent();

@@ -1,6 +1,6 @@
 import {drawDetections, FrameRecognition} from "./fresh-media.js?v=4";
 import {createChecklist} from "./fresh-checklist.js?v=1";
-import {attachAccounts} from "./fresh-account-ui.js?v=5";
+import {attachAccounts} from "./fresh-account-ui.js?v=7";
 import {attachStatistics} from "./fresh-statistics.js";
 import {attachAnnotations, trackHiddenDetections, trackLiveDetections} from "./fresh-annotations.js?v=1";
 import {attachCalorieCalculator} from "./fresh-calories.js?v=3";
@@ -309,7 +309,7 @@ function renderDetections() {
   checklist.update(actual);
   const id = isPhoto ? photo.id : mode === "video" ? videoId : cameraId;
   saveableFrame = {id, frame, source, marked, view, counts: actual, shown: counts, drawing, visible};
-  accounts.resultAvailable(id, !isPhoto && actual.size > 0);
+  accounts.resultAvailable(id, mode, !isPhoto && actual.size > 0);
   showCounts(counts, activeClasses, colors);
   calories.setAvailable(visible.length > 0);
   const videoStatus = analysisVideo.paused ? "videoPaused" : "videoAnalyzing";
