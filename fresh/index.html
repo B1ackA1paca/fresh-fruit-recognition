@@ -7,11 +7,11 @@
   <meta name="theme-color" content="#95a26c">
   <title>Fresh</title>
   <link rel="preload" href="assets/bayon.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="fresh.css?v=12">
+  <link rel="stylesheet" href="fresh.css?v=14">
   <link rel="stylesheet" href="fresh-workspace.css?v=1">
-  <script src="fresh-language.js?v=12" defer></script>
-  <script src="fresh-account-language.js?v=2" defer></script>
-  <script src="fresh.js?v=16" type="module"></script>
+  <script src="fresh-language.js?v=13" defer></script>
+  <script src="fresh-account-language.js?v=3" defer></script>
+  <script src="fresh.js?v=19" type="module"></script>
 </head>
 <body>
   <main>
@@ -147,8 +147,7 @@
                   </dl>
                   <button type="button" class="action retry-analysis" id="retry-analysis" data-copy="retry" hidden>Try again</button>
                   <div class="result-actions">
-                    <button type="button" class="action" id="calorie-open" data-copy="calorieTitle" hidden>Calories</button>
-                    <button type="button" class="action save-result" id="save-result" data-copy="saveResult" hidden>Save result</button>
+                    <button type="button" class="action" id="calorie-open" data-copy="calorieTitle" hidden>Nutrition</button>
                   </div>
                   <p class="workspace-message" id="save-message" role="status"></p>
                 </section>
@@ -221,7 +220,7 @@
   <input id="media-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>
   <dialog id="calorie-dialog" class="account-dialog calorie-dialog" aria-labelledby="calorie-title">
     <header class="account-header">
-      <h2 id="calorie-title" data-copy="calorieTitle">Calories</h2>
+      <h2 id="calorie-title" data-copy="calorieTitle">Nutrition</h2>
       <form method="dialog"><button type="submit" class="workspace-button" data-label="close" aria-label="Close">×</button></form>
     </header>
     <fieldset class="segmented calorie-mode" data-label="calorieMode" aria-label="Weight source">
@@ -231,8 +230,10 @@
     </fieldset>
     <label class="calorie-weight calorie-dish-weight" hidden>
       <span data-copy="calorieDishWeight">Edible weight of the dish</span>
-      <input id="calorie-dish-weight" type="number" inputmode="decimal" min="0" step="any" aria-describedby="calorie-note" disabled>
-      <span data-copy="gramsUnit">g</span>
+      <span class="calorie-dish-field">
+        <input id="calorie-dish-weight" type="number" inputmode="decimal" min="0" step="any" aria-describedby="calorie-note" disabled>
+        <span data-copy="gramsUnit">g</span>
+      </span>
     </label>
     <ol class="calorie-items" id="calorie-items"></ol>
     <footer class="calorie-footer">
@@ -240,8 +241,13 @@
         <strong id="calorie-label" data-copy="calorieTotal">Total</strong>
         <output id="calorie-value" aria-labelledby="calorie-label"></output>
       </p>
+      <dl class="calorie-macros">
+        <div><dt id="protein-label" data-copy="calorieProtein">Protein</dt><dd><output data-macro="protein" aria-labelledby="protein-label">—</output></dd></div>
+        <div><dt id="fat-label" data-copy="calorieFat">Fat</dt><dd><output data-macro="fat" aria-labelledby="fat-label">—</output></dd></div>
+        <div><dt id="carbs-label" data-copy="calorieCarbs">Carbs</dt><dd><output data-macro="carbs" aria-labelledby="carbs-label">—</output></dd></div>
+      </dl>
       <p class="calorie-note" id="calorie-note" role="status"></p>
-      <a class="calorie-reference" href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" data-copy="calorieReference">USDA · kcal per 100 g</a>
+      <a class="calorie-reference" href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" data-copy="calorieReference">USDA · per 100 g</a>
     </footer>
   </dialog>
   <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title">

@@ -1,9 +1,9 @@
 import {drawDetections, FrameRecognition} from "./fresh-media.js?v=4";
 import {createChecklist} from "./fresh-checklist.js?v=1";
-import {attachAccounts} from "./fresh-account-ui.js?v=4";
+import {attachAccounts} from "./fresh-account-ui.js?v=5";
 import {attachStatistics} from "./fresh-statistics.js";
 import {attachAnnotations, trackHiddenDetections, trackLiveDetections} from "./fresh-annotations.js?v=1";
-import {attachCalorieCalculator} from "./fresh-calories.js?v=1";
+import {attachCalorieCalculator} from "./fresh-calories.js?v=3";
 
 function readPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -106,7 +106,9 @@ let mode = "photo";
 const photo = {id: "", url: "", source: null, result: null, status: "", request: null, hasPreview: false};
 let videoUrl = "";
 let videoTitle = "";
+let videoId = "";
 let cameraStream = null;
+let cameraId = "";
 let frameRecognition;
 let mediaFrame;
 let hiddenTracks = [];
@@ -250,7 +252,7 @@ function renderDetections() {
     annotations.render(null);
     restoreAnnotations.hidden = true;
     checklist.update(null);
-    accounts.resultAvailable(false);
+    accounts.resultAvailable("");
     showCounts(null, activeClasses);
     calories.setAvailable(false);
     const hasDetector = mode === "video" ? videoDetectionAvailable : liveDetectionAvailable;
@@ -305,8 +307,9 @@ function renderDetections() {
   }
   annotations.render(layout);
   checklist.update(actual);
-  saveableFrame = {frame, source, marked, view, counts: actual, shown: counts, drawing, visible};
-  accounts.resultAvailable(true);
+  const id = isPhoto ? photo.id : mode === "video" ? videoId : cameraId;
+  saveableFrame = {id, frame, source, marked, view, counts: actual, shown: counts, drawing, visible};
+  accounts.resultAvailable(id, !isPhoto && actual.size > 0);
   showCounts(counts, activeClasses, colors);
   calories.setAvailable(visible.length > 0);
   const videoStatus = analysisVideo.paused ? "videoPaused" : "videoAnalyzing";
@@ -358,7 +361,7 @@ function captureDetections(frame) {
 
 function captureResult() {
   if (!saveableFrame) return null;
-  const {frame, source, view, counts, shown, drawing, visible} = saveableFrame;
+  const {id, frame, source, view, counts, shown, drawing, visible} = saveableFrame;
   let {marked} = saveableFrame;
   if (mode !== "photo") {
     marked = document.createElement("canvas");
@@ -366,7 +369,7 @@ function captureResult() {
   }
   const savedCounts = Object.fromEntries([...counts].slice(0, 80));
   return {
-    id: mode === "photo" ? photo.id : frame.id ||= makeResultId(),
+    id,
     kind: mode,
     mode: view,
     title: mode === "photo" ? photo.source?.name || "" : mode === "video" ? videoTitle : "",
@@ -543,6 +546,7 @@ async function selectFile(file, kind) {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     videoUrl = url;
     videoTitle = file.name;
+    videoId = makeResultId();
     analysisVideo.src = url;
     startFrames(analysisVideo);
     render();
@@ -652,6 +656,7 @@ async function startCamera() {
       return;
     }
     cameraStream = stream;
+    cameraId = makeResultId();
     analysisCamera.srcObject = stream;
     for (const track of stream.getVideoTracks()) {
       track.addEventListener("ended", () => {

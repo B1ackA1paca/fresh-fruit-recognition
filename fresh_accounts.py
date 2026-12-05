@@ -313,21 +313,35 @@ class FreshAccounts:
                 raise ValueError
         except (ValueError, KeyError, TypeError, RecursionError):
             raise AccountError(400, "invalidResult") from None
+        if "owner" in meta and meta["owner"] != account["username"]:
+            raise AccountError(401, "signInRequired")
         account_id = account["id"]
         # A browser can save the same scene after switching accounts. History links use globally unique IDs.
         alternate_id = hashlib.sha256(f"{account_id}:{result_id}".encode("ascii")).hexdigest()[:32]
-        find_existing = "SELECT id FROM results WHERE account_id=? AND id IN (?,?)"
+        find_existing = "SELECT id,kind,counts FROM results WHERE account_id=? AND id IN (?,?)"
         scene_ids = (account_id, result_id, alternate_id)
+        fruitful_frame = kind in ("video", "live") and any(counts.values())
+
+        def replaces_empty(row):
+            return fruitful_frame and row["kind"] == kind and not any(json.loads(row["counts"]).values())
+
         with self.database() as db:
             existing = db.execute(find_existing, scene_ids).fetchone()
-            if existing:
+            if existing and not replaces_empty(existing):
                 return {"id": existing["id"]}
         original = clean_jpeg(content[:original_size])
         marked = clean_jpeg(content[original_size:]) if original_size < len(content) else None
+        details = (mode, title, json_bytes(counts), json_bytes(targets), json_bytes(shown), json_bytes(detections))
         with self.database() as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(find_existing, scene_ids).fetchone()
             if existing:
+                if replaces_empty(existing):
+                    db.execute(
+                        "UPDATE results SET mode=?,title=?,counts=?,targets=?,shown=?,detections=?,original=?,marked=? "
+                        "WHERE account_id=? AND id=?",
+                        (*details, original, marked, account_id, existing["id"]),
+                    )
                 return {"id": existing["id"]}
             size = db.execute("SELECT COUNT(*) FROM results WHERE account_id=?", (account_id,)).fetchone()[0]
             if size >= MAX_RESULTS:
@@ -337,8 +351,7 @@ class FreshAccounts:
             db.execute(
                 "INSERT INTO results(id,account_id,kind,mode,title,counts,targets,shown,detections,created,original,marked) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (result_id, account_id, kind, mode, title, json_bytes(counts), json_bytes(targets),
-                 json_bytes(shown), json_bytes(detections), int(time.time()), original, marked),
+                (result_id, account_id, kind, *details, int(time.time()), original, marked),
             )
         return {"id": result_id}
 

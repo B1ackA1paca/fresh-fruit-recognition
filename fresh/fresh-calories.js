@@ -1,9 +1,9 @@
-// USDA SR28 energy per 100 g and the edible weight of a medium raw fruit.
+// USDA SR28 energy and macronutrients per 100 g, plus the edible weight of a medium raw fruit.
 const nutrition = new Map([
-  ["apple", {kcal: 52, grams: 182}],
-  ["banana", {kcal: 89, grams: 118}],
-  ["pear", {kcal: 57, grams: 178}],
-  ["orange", {kcal: 47, grams: 131}],
+  ["apple", {kcal: 52, protein: 0.26, fat: 0.17, carbs: 13.81, grams: 182}],
+  ["banana", {kcal: 89, protein: 1.09, fat: 0.33, carbs: 22.84, grams: 118}],
+  ["pear", {kcal: 57, protein: 0.36, fat: 0.14, carbs: 15.23, grams: 178}],
+  ["orange", {kcal: 47, protein: 0.94, fat: 0.12, carbs: 11.75, grams: 131}],
 ]);
 
 function thumbnail(source, box, drawing) {
@@ -33,8 +33,10 @@ export function attachCalorieCalculator(language, getResult) {
   const dialog = document.querySelector("#calorie-dialog");
   const items = document.querySelector("#calorie-items");
   const total = document.querySelector("#calorie-value");
+  const macros = Array.from(dialog.querySelectorAll("[data-macro]"));
   const note = document.querySelector("#calorie-note");
   const dishWeight = document.querySelector("#calorie-dish-weight");
+  const dishWeightLabel = dishWeight.closest("label");
   const modes = Array.from(dialog.querySelectorAll('[name="calorie-mode"]'));
   const saved = new WeakMap();
   let state;
@@ -46,11 +48,12 @@ export function attachCalorieCalculator(language, getResult) {
     const gramsUnit = language.text("gramsUnit");
     const manual = state.mode === "manual";
     const dish = state.mode === "dish";
-    dishWeight.parentElement.hidden = !dish;
+    dishWeightLabel.hidden = !dish;
     dishWeight.disabled = !dish;
     const referenceWeight = rows.reduce((sum, {entry, nutrients}) =>
       sum + (entry.included && nutrients ? nutrients.grams : 0), 0);
     let calories = 0;
+    const gramsByMacro = {protein: 0, fat: 0, carbs: 0};
     let missingWeight = false;
     for (const row of rows) {
       const {nutrients, entry, weight, estimate, value} = row;
@@ -69,11 +72,17 @@ export function attachCalorieCalculator(language, getResult) {
         estimate.textContent = `≈ ${format.format(grams)} ${gramsUnit}`;
         estimate.hidden = false;
       }
-      const amount = grams * (nutrients.kcal / 100);
+      const portion = grams / 100;
+      const amount = portion * nutrients.kcal;
       calories += amount;
+      for (const macro of Object.keys(gramsByMacro)) gramsByMacro[macro] += portion * nutrients[macro];
       value.textContent = `${format.format(Math.round(amount))} ${unit}`;
     }
-    total.textContent = missingWeight || (dish && !referenceWeight) ? "—" : `≈ ${format.format(Math.round(calories))} ${unit}`;
+    const hasTotal = !missingWeight && (!dish || referenceWeight > 0);
+    total.textContent = hasTotal ? `≈ ${format.format(Math.round(calories))} ${unit}` : "—";
+    for (const output of macros) {
+      output.textContent = hasTotal ? `${format.format(gramsByMacro[output.dataset.macro])} ${gramsUnit}` : "—";
+    }
     let message = "calorieEstimateNote";
     if (manual) message = missingWeight ? "calorieWeightRequired" : "calorieManualNote";
     if (dish) {

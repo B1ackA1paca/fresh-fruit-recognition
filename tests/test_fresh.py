@@ -157,6 +157,31 @@ class FreshTests(unittest.TestCase):
         with Image.open(io.BytesIO(stored)) as image:
             self.assertEqual((image.format, image.size), ("JPEG", (side, side)))
 
+    def test_autosaved_live_scene_keeps_first_nonempty_frame(self):
+        with tempfile.TemporaryDirectory() as directory:
+            photo = image_bytes("JPEG")
+            result = {
+                "id": "d" * 32, "owner": "liveuser", "title": "", "kind": "live", "mode": "boxes",
+                "targets": {}, "originalSize": len(photo),
+            }
+            with account_server(Path(directory) / "fresh.sqlite3") as port:
+                status, headers, _ = request(port, "register", method="POST", body=json.dumps({
+                    "username": "liveuser", "password": "local-test-password",
+                }).encode())
+                self.assertEqual(status, 200)
+                cookie = headers["Set-Cookie"].split(";", 1)[0]
+                for owner, counts, expected in (
+                    ("otheruser", {}, 401), ("liveuser", {}, 201),
+                    ("liveuser", {"pear": 1}, 201), ("liveuser", {}, 201), ("liveuser", {"apple": 3}, 201),
+                ):
+                    payload = json.dumps({**result, "owner": owner, "counts": counts, "shown": list(counts)}).encode()
+                    status, _, _ = request(port, "history", method="POST", body=payload + b"\n" + photo,
+                                           cookie=cookie, mime="application/octet-stream")
+                    self.assertEqual(status, expected)
+                status, _, body = request(port, "history", cookie=cookie)
+                self.assertEqual(status, 200)
+                self.assertEqual([row["counts"] for row in json.loads(body)["results"]], [{"pear": 1}])
+
     def test_yolo_box_and_mask_labels(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "test.txt"

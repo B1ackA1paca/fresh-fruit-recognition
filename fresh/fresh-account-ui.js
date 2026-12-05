@@ -25,8 +25,8 @@ async function encode(canvas) {
 async function recordBody(record) {
   if (!record.original) throw new Error("invalidImage");
   const [original, marked] = await Promise.all([encode(record.original), record.marked ? encode(record.marked) : null]);
-  const {id, kind, mode, title, counts, targets, shown, detections} = record;
-  const header = JSON.stringify({id, kind, mode, title, counts, targets, shown, detections, originalSize: original.size});
+  const {id, owner, kind, mode, title, counts, targets, shown, detections} = record;
+  const header = JSON.stringify({id, owner, kind, mode, title, counts, targets, shown, detections, originalSize: original.size});
   return new Blob(marked ? [header, "\n", original, marked] : [header, "\n", original], {type: "application/octet-stream"});
 }
 
@@ -53,7 +53,6 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   const sharingInputs = Array.from(settings.querySelectorAll('[name="history-sharing"]'));
   const passwordForm = document.querySelector("#password-form");
   const logout = document.querySelector("#logout");
-  const saveButton = document.querySelector("#save-result");
   const saveMessage = document.querySelector("#save-message");
 
   let user = null;
@@ -67,11 +66,9 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   let notice = "";
   let historyNotice = "";
   let records = [];
-  let pendingRecord = null;
-  let hasResult = false;
-  let saving = false;
-  let saveNotice = "";
-  let saveFailed = false;
+  const saves = new Map();
+  let resultId = "";
+  let resultHasFruit = false;
   let formBusy = false;
 
   async function api(route, method = "GET", body) {
@@ -98,14 +95,11 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
   }
 
   function renderSave() {
-    saveButton.hidden = !hasResult;
-    saveButton.disabled = saving;
-    const label = saving ? "savingResult" : user ? "saveResult" : "signInToSave";
-    if (saveButton.textContent !== text(label)) saveButton.textContent = text(label);
-    saveButton.dataset.copy = label;
-    const caption = saveNotice ? text(saveNotice) : "";
+    const saved = user && resultId ? saves.get(`${user.username}:${resultId}`) : null;
+    const label = saved?.notice || (resultId && !user && !sessionLoading && secure ? "signInToSave" : "");
+    const caption = label ? text(label) : "";
     if (saveMessage.textContent !== caption) saveMessage.textContent = caption;
-    saveMessage.toggleAttribute("data-error", saveFailed);
+    saveMessage.toggleAttribute("data-error", Boolean(saved?.error));
   }
 
   function renderHistoryDownloads() {
@@ -306,53 +300,54 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     }
   }
 
-  async function save(record) {
-    saving = true;
-    saveNotice = "";
-    saveFailed = false;
-    renderSave();
+  async function uploadRecord(body, owner, retry = true) {
+    if (user?.username !== owner) return false;
     try {
-      await api("history", "POST", await recordBody(record));
-      if (pendingRecord === record) pendingRecord = null;
-      saveNotice = "resultSaved";
-      refreshStatistics();
-      if (dialog.open && view === "mine") await loadHistory();
+      await api("history", "POST", body);
+      return true;
     } catch (error) {
-      saveNotice = error.message;
-      saveFailed = true;
-      if (error.message === "signInRequired") {
-        user = null;
-        refreshStatistics();
-        pendingRecord = record;
-        open("mine");
-      }
-    } finally {
-      saving = false;
-      renderSave();
+      if (!retry || !["accountUnavailable", "tryLater"].includes(error.message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return uploadRecord(body, owner, false);
     }
   }
 
-  saveButton.addEventListener("click", () => {
-    if (saving) return;
-    const result = getSnapshot();
-    if (!result) return;
-    let record;
+  async function saveCurrent() {
+    if (!resultId || !user || sessionLoading) return;
+    const owner = user.username;
+    const key = `${owner}:${resultId}`;
+    const previous = saves.get(key);
+    if (previous && (previous.hasFruit || !resultHasFruit)) return;
+
+    const state = {notice: "savingResult", hasFruit: resultHasFruit, error: false};
+    saves.set(key, state);
+    renderSave();
     try {
-      record = {...result, original: fileSnapshot(result.original), marked: fileSnapshot(result.marked)};
+      const current = getSnapshot();
+      const record = {...current, owner, original: fileSnapshot(current?.original), marked: fileSnapshot(current?.marked)};
       if (!record.original) throw new Error("invalidImage");
-    } catch {
-      saveNotice = "invalidImage";
-      saveFailed = true;
+      const uploaded = await uploadRecord(await recordBody(record), owner);
+      if (!uploaded) {
+        if (saves.get(key) === state) saves.delete(key);
+        return;
+      }
+      state.notice = "resultSaved";
+      if (user?.username !== owner) return;
+      refreshStatistics();
+      if (dialog.open && view === "mine") await loadHistory();
+    } catch (error) {
+      state.notice = error.message;
+      state.error = true;
+      if (error.message === "signInRequired" && user?.username === owner) {
+        if (saves.get(key) === state) saves.delete(key);
+        user = null;
+        refreshStatistics();
+        renderAccount();
+      }
+    } finally {
       renderSave();
-      return;
     }
-    if (!user) {
-      pendingRecord = record;
-      open("mine");
-      return;
-    }
-    save(record);
-  });
+  }
 
   accountButton.addEventListener("click", () => open());
   document.querySelector("#history-open").addEventListener("click", () => open("mine"));
@@ -380,7 +375,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
       register = false;
       refreshStatistics();
       changeView("mine");
-      if (pendingRecord) await save(pendingRecord);
+      saveCurrent();
     } catch (error) {
       showNotice(error.message, true);
     } finally {
@@ -427,9 +422,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     try {
       await api("logout", "POST");
       user = null;
-      pendingRecord = null;
       records = [];
-      saveNotice = "";
       refreshStatistics();
       changeView("mine");
     } catch (error) {
@@ -459,15 +452,17 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     renderAccount();
     if (new URLSearchParams(location.search).get("account") === "history") open("mine");
     else if (dialog.open && view === "mine" && user) loadHistory();
+    saveCurrent();
   });
 
   renderAccount();
   return {
-    resultAvailable(available) {
-      if (hasResult === available) return;
-      hasResult = available;
-      if (!available) { saveNotice = ""; saveFailed = false; }
+    resultAvailable(id, hasFruit = false) {
+      if (resultId === id && resultHasFruit === hasFruit) return;
+      resultId = id;
+      resultHasFruit = hasFruit;
       renderSave();
+      saveCurrent();
     },
     translate() {
       renderAccount();
