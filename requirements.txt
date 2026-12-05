@@ -1,0 +1,16 @@
+aiohttp==3.13.5
+fsspec==2026.2.0
+huggingface-hub==0.36.2
+ijson==3.5.1
+numpy==2.4.4
+opencv-python-headless==4.13.0.92
+pandas==3.0.2
+Pillow==12.3.0
+pycocotools==2.0.11
+PyYAML==6.0.3
+requests==2.34.2
+rfdetr==1.13.0
+scipy==1.17.1
+torch==2.11.0
+torchvision==0.26.0
+urllib3==2.7.0

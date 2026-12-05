@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Детекция фруктов</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101318; color: #eef4fa; }
+  body { max-width: 1100px; margin: auto; padding: 28px clamp(16px, 4vw, 42px); }
+  nav { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 30px; }
+  a { color: #96c9ff; }
+  h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.15; margin: 0 0 6px; }
+  #model, .formats { color: #adbccc; }
+  #model { margin: 6px 0 16px; }
+  .model-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
+  .model-picker > label { display: flex; align-items: center; gap: 8px; }
+  .model-field { flex: 1 1 340px; max-width: 610px; min-width: 0; }
+  .model-field select {
+    flex: 1; min-width: 0; font: inherit; border: 1px solid #63758b;
+    color: #eef4fa; background: #171d25; padding: 8px 10px; border-radius: 7px;
+  }
+  .archive { font-size: .9rem; }
+  .view-picker { display: flex; gap: 6px; margin: 0 0 12px; }
+  .view-picker button { border: 1px solid #63758b; padding: 6px 12px; background: #171d25; color: #eef4fa; }
+  .view-picker button[aria-pressed="true"] { border-color: #a4d3ff; background: #a4d3ff; color: #102033; }
+  .upload { background: #171d25; border: 1px dashed #64768b; padding: 25px; border-radius: 12px; text-align: center; }
+  .upload.active { background: #213246; border-color: #9acaff; }
+  button { border: 0; border-radius: 7px; color: #102033; background: #a4d3ff; font: 600 1rem system-ui; padding: 10px 16px; cursor: pointer; }
+  button:disabled { opacity: 0.65; cursor: wait; }
+  .formats { font-size: .9rem; margin: 10px 0 0; }
+  #status { min-height: 1.5em; margin: 16px 0; overflow-wrap: anywhere; }
+  #status.error { color: #ffb6b0; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-bottom: 8px; font-weight: 600; }
+  img { display: block; width: 100%; max-height: 680px; object-fit: contain; background: #171d25; border-radius: 8px; }
+  #counts { padding: 0; display: flex; flex-wrap: wrap; gap: 10px; list-style: none; }
+  #counts li { background: #202a37; border-radius: 6px; padding: 5px 9px; }
+  [hidden] { display: none !important; }
+  :root.embedded { color-scheme: light dark; color: CanvasText; background: Canvas; }
+  .embedded body { margin: 0; padding: 0; }
+  .embedded nav { display: none; }
+  .embedded h1 { font-size: 1.45rem; }
+  .embedded #model { margin-bottom: 12px; }
+  .embedded .model-field select { background: Field; color: FieldText; }
+  .embedded .view-picker button { background: ButtonFace; color: ButtonText; }
+  .embedded .view-picker button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .embedded #model, .embedded .formats { color: GrayText; }
+  .embedded .upload, .embedded #counts li { background: Field; }
+  .embedded .upload { padding: 16px; }
+  .embedded .upload.active { outline: 2px solid #61a7ee; }
+  .embedded #status.error { color: light-dark(#a11e20, #ffb6b0); }
+  .embedded #status:empty { display: none; }
+  @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav><a href="/fresh/#quick-start">Fresh · Фото и видео</a><a href="/live/">Камера</a><a href="/">Галерея Kaggle</a><a href="/trained/">Галерея исходного обучения</a><a href="/synthetic/">Синтетика</a></nav>
+<main>
+  <h1>Детекция фруктов</h1>
+  <div class="model-picker">
+    <label class="model-field">Модель
+      <select id="model-select">
+        <option value="">Текущий детектор · Nano</option>
+      </select>
+    </label>
+    <label class="archive" id="archive-label" hidden>
+      <input id="archive" type="checkbox">
+      <span id="archive-text">Архив и исходные веса</span>
+    </label>
+  </div>
+  <p id="model">RF-DETR-Seg Nano</p>
+  <div class="view-picker" aria-label="Отображение результата" role="group">
+    <button type="button" value="masks" aria-pressed="true">Маски</button>
+    <button type="button" value="boxes" aria-pressed="false">Рамки</button>
+  </div>
+  <div class="upload" id="drop">
+    <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+    <button id="pick" type="button">Выбрать фото</button>
+    <p class="formats">Или перетащи сюда JPEG, PNG или WebP до 24 МБ.</p>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <ul id="counts" hidden></ul>
+  <div class="pair" id="images" hidden>
+    <figure><figcaption>Фото</figcaption><img id="original" alt="Загруженное фото"></figure>
+    <figure id="processed" hidden><figcaption>Маски</figcaption><img id="result" alt="Фото с найденными фруктами"></figure>
+  </div>
+</main>
+<script>
+  const pageQuery = new URLSearchParams(location.search);
+  if (pageQuery.has("embed")) {
+    document.documentElement.classList.add("embedded");
+  }
+  const file = document.getElementById("file");
+  const pick = document.getElementById("pick");
+  const drop = document.getElementById("drop");
+  const status = document.getElementById("status");
+  const model = document.getElementById("model");
+  const modelSelect = document.getElementById("model-select");
+  const archive = document.getElementById("archive");
+  const archiveLabel = document.getElementById("archive-label");
+  const archiveText = document.getElementById("archive-text");
+  const counts = document.getElementById("counts");
+  const images = document.getElementById("images");
+  const processed = document.getElementById("processed");
+  const original = document.getElementById("original");
+  const result = document.getElementById("result");
+  const viewButtons = [...document.querySelectorAll(".view-picker button")];
+  const names = {orange: "Апельсины", banana: "Бананы", apple: "Яблоки", pear: "Груши"};
+  const phases = {preparing: "готовятся данные", training: "обучение идёт", testing: "идёт итоговая проверка", failed: "прогон остановился"};
+  let photoUrl;
+  let selectedPhoto;
+  let variants = [];
+  let variantVersion = "";
+  let live;
+  let busy = false;
+  let prediction;
+  let requestedModel = pageQuery.get("model");
+  let view = pageQuery.get("view") === "boxes" ? "boxes" : "masks";
+
+  function showModelInfo() {
+    if (modelSelect.value) {
+      model.textContent = "Порог уверенности для сравнения · 0,35";
+    } else if (live) {
+      const stage = phases[live.phase];
+      model.textContent = stage ? `${live.model} · ${stage}` : live.model;
+    }
+  }
+
+  function updateOptions(selected = modelSelect.value) {
+    const groups = new Map();
+    modelSelect.replaceChildren(new Option("Текущий детектор · Nano", ""));
+    for (const entry of variants) {
+      if (entry.extra && !archive.checked) continue;
+      if (!groups.has(entry.group)) {
+        const group = document.createElement("optgroup");
+        group.label = entry.group;
+        groups.set(entry.group, group);
+        modelSelect.append(group);
+      }
+      const text = `${entry.group} · ${entry.label}`;
+      groups.get(entry.group).append(new Option(text, entry.key));
+    }
+    if ([...modelSelect.options].some(option => option.value === selected)) modelSelect.value = selected;
+    const extraCount = variants.filter(entry => entry.extra).length;
+    archiveLabel.hidden = extraCount === 0;
+    archiveText.textContent = `Архив и исходные · ${extraCount}`;
+  }
+
+  async function updateModel() {
+    try {
+      const response = await fetch("./status", {cache: "no-store"});
+      if (!response.ok) return;
+      live = await response.json();
+      const version = JSON.stringify(live.variants || []);
+      if (version !== variantVersion) {
+        variantVersion = version;
+        variants = live.variants || [];
+        const requested = variants.find(entry => entry.key === requestedModel);
+        if (requested?.extra) archive.checked = true;
+        updateOptions(requested?.key || modelSelect.value);
+        if (variants.length) requestedModel = null;
+      }
+      showModelInfo();
+    } catch {}
+  }
+
+  function showPrediction() {
+    if (!prediction) return;
+    const showBoxes = view === "boxes" && prediction.box_image;
+    const detections = showBoxes ? prediction.box_detections : prediction.detections;
+    result.src = showBoxes ? prediction.box_image : prediction.image;
+    const label = showBoxes ? "Рамки" : "Маски";
+    processed.querySelector("figcaption").textContent = `${label} · ${prediction.model}`;
+    result.alt = showBoxes ? "Фото с рамками объектов" : "Фото с масками объектов";
+    processed.hidden = false;
+
+    const byClass = new Map();
+    for (const detection of detections) {
+      byClass.set(detection.class, (byClass.get(detection.class) || 0) + 1);
+    }
+    counts.replaceChildren();
+    for (const [fruit, amount] of byClass) {
+      const item = document.createElement("li");
+      item.textContent = `${names[fruit] || fruit} · ${amount}`;
+      counts.append(item);
+    }
+    counts.hidden = !byClass.size;
+    status.textContent = detections.length
+      ? `Найдено ${showBoxes ? "объектов" : "масок"} · ${detections.length}`
+      : (showBoxes ? "Уверенных рамок нет." : "Уверенных масок нет.");
+  }
+
+  function selectView(next) {
+    view = next;
+    for (const button of viewButtons) button.setAttribute("aria-pressed", String(button.value === view));
+    showPrediction();
+  }
+  for (const button of viewButtons) button.addEventListener("click", () => selectView(button.value));
+  selectView(view);
+
+  async function detect(photo) {
+    if (!photo || busy) return;
+    status.classList.remove("error");
+    if (photo.size > 24 * 1024 * 1024) {
+      status.textContent = "Размер фото превышает 24 МБ.";
+      status.classList.add("error");
+      return;
+    }
+    busy = pick.disabled = modelSelect.disabled = archive.disabled = true;
+    prediction = null;
+    processed.hidden = counts.hidden = true;
+    counts.replaceChildren();
+    if (photo !== selectedPhoto) {
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      photoUrl = URL.createObjectURL(photo);
+      original.src = photoUrl;
+      selectedPhoto = photo;
+    }
+    images.hidden = false;
+    status.textContent = "Ищу фрукты…";
+    try {
+      const modelKey = modelSelect.value || requestedModel;
+      const query = modelKey ? `?${new URLSearchParams({model: modelKey})}` : "";
+      const response = await fetch("./predict" + query, {method: "POST", body: photo});
+      const value = await response.json();
+      if (!response.ok) throw new Error(value.error || "Инференс завершился ошибкой.");
+      prediction = value;
+      showPrediction();
+    } catch (error) {
+      status.classList.add("error");
+      status.textContent = error.message || "Не удалось обработать фото.";
+    } finally {
+      busy = pick.disabled = modelSelect.disabled = archive.disabled = false;
+      await updateModel();
+    }
+  }
+
+  pick.addEventListener("click", () => file.click());
+  file.addEventListener("change", () => {
+    detect(file.files[0]);
+    file.value = "";
+  });
+  modelSelect.addEventListener("change", () => {
+    showModelInfo();
+    if (selectedPhoto) detect(selectedPhoto);
+  });
+  archive.addEventListener("change", () => {
+    const selected = modelSelect.value;
+    updateOptions();
+    if (selected !== modelSelect.value) {
+      showModelInfo();
+      if (selectedPhoto) detect(selectedPhoto);
+    }
+  });
+  drop.addEventListener("dragover", event => { event.preventDefault(); drop.classList.add("active"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("active"));
+  drop.addEventListener("drop", event => {
+    event.preventDefault();
+    drop.classList.remove("active");
+    detect(event.dataTransfer.files[0]);
+  });
+  updateModel();
+  setInterval(updateModel, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+http://fruits.sixsevenvpn.site {
+	handle /.well-known/acme-challenge/* {
+		root * /var/lib/ainura-gateway/fresh-acme
+		file_server
+	}
+	handle {
+		redir https://fruits.sixsevenvpn.site{uri} permanent
+	}
+}
+
+https://fruits.sixsevenvpn.site:18443 {
+	bind 127.0.0.1
+	tls /etc/ainura-gateway/fruits-tls/fullchain.pem /etc/ainura-gateway/fruits-tls/privkey.pem
+	header -Alt-Svc
+	@live path /live /live/
+	redir @live "/?source=live#quick-start" 302
+	reverse_proxy 127.0.0.1:2036
+}

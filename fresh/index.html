@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Fresh identifies and counts fruits in photos, videos and live camera feeds." data-description="description">
+  <meta name="theme-color" content="#95a26c">
+  <title>Fresh</title>
+  <link rel="preload" href="assets/bayon.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fresh.css?v=11">
+  <link rel="stylesheet" href="fresh-workspace.css?v=1">
+  <script src="fresh-language.js?v=11" defer></script>
+  <script src="fresh-account-language.js?v=1" defer></script>
+  <script src="fresh.js?v=11" type="module"></script>
+</head>
+<body>
+  <main>
+    <div>
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <header class="site-header">
+          <a class="wordmark" href="#top" aria-label="Fresh home" data-label="homeLabel">
+            <span class="brand-mark" aria-hidden="true"></span>Fresh
+          </a>
+          <nav aria-label="Main navigation" data-label="navigation">
+            <a class="main-link" href="#top" aria-current="page">
+              <span class="home-icon" aria-hidden="true"></span><span data-copy="main">Main</span>
+            </a>
+          </nav>
+          <div class="header-controls">
+            <div class="language-options" role="group" aria-label="Language" data-label="language">
+              <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
+              <button type="button" data-language="ru" lang="ru" aria-label="Русский" aria-pressed="false">RU</button>
+            </div>
+            <div class="theme-options" role="group" aria-label="Color theme" data-label="theme">
+              <button type="button" data-theme="light" aria-label="Light theme" data-label="light" aria-pressed="true">
+                <span class="sun-icon" aria-hidden="true"></span>
+              </button>
+              <button type="button" data-theme="dark" aria-label="Dark theme" data-label="dark" aria-pressed="false">
+                <span class="moon-icon" aria-hidden="true"></span>
+              </button>
+            </div>
+            <button type="button" class="avatar account-trigger" id="account-open" data-label="guestAccount" aria-label="Guest account" aria-haspopup="dialog">G</button>
+          </div>
+        </header>
+
+        <div class="hero-copy">
+          <h1 id="hero-title" lang="en">We find the fruits</h1>
+          <p class="hero-script" lang="en">We count accurately.</p>
+          <p class="hero-description" data-copy="heroDescription">Upload a photo, and the app will display the detected objects, their location, and their quantity.</p>
+          <a class="action hero-action" href="#quick-start" data-copy="start">Start recognition</a>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <img src="assets/fruit-hero.webp" width="719" height="284" alt="" fetchpriority="high">
+        </div>
+      </section>
+
+      <div class="showcase">
+        <section class="quick-start" id="quick-start" aria-labelledby="start-title" tabindex="-1">
+          <h2 class="section-pill start-pill" id="start-title" lang="en">Quick start</h2>
+          <p class="quick-copy" id="photo-intro"><span data-copy="photoIntro1">Upload an image of the fruit to start recognition. Our system will analyze the photo,</span><br class="desktop-break"> <span data-copy="photoIntro2">determine the type of product, and display the result in just a few seconds. JPEG and PNG formats are supported.</span></p>
+          <p class="quick-copy" id="mode-intro" hidden></p>
+
+          <div class="upload-card" id="recognition-card">
+            <fieldset class="mode-options segmented" aria-label="Recognition mode" data-label="recognitionMode">
+              <label><input type="radio" name="recognition-mode" value="photo" checked><span class="segment"><span class="mode-icon photo-icon" aria-hidden="true"></span><span data-copy="photo">Photo</span></span></label>
+              <label><input type="radio" name="recognition-mode" value="video"><span class="segment"><span class="mode-icon video-icon" aria-hidden="true"></span><span data-copy="video">Video</span></span></label>
+              <label><input type="radio" name="recognition-mode" value="live"><span class="segment"><span class="mode-icon live-icon" aria-hidden="true"></span><span data-copy="live">Live</span></span></label>
+            </fieldset>
+
+            <div class="workspace-actions">
+              <button type="button" class="workspace-button" id="history-open" data-copy="history" aria-haspopup="dialog">History</button>
+              <button type="button" class="workspace-button" id="checklist-open" aria-expanded="false" aria-controls="checklist" data-copy="checklist">Checklist</button>
+            </div>
+            <section id="checklist" class="checklist" aria-label="Checklist" data-label="checklist" hidden>
+              <table class="checklist-table">
+                <thead><tr><th scope="col" data-copy="fruit">Fruit</th><th scope="col" data-copy="target">Target</th><th scope="col" data-copy="actual">Actual</th><th scope="col" data-copy="difference">Difference</th></tr></thead>
+                <tbody id="checklist-rows"></tbody>
+              </table>
+              <div class="checklist-controls">
+                <label for="checklist-fruit" class="screen-reader" data-copy="fruitName">Fruit name</label>
+                <input id="checklist-fruit" type="text" list="checklist-suggestions" maxlength="64" data-placeholder="fruitName" placeholder="Fruit name">
+                <datalist id="checklist-suggestions"></datalist>
+                <button type="button" id="checklist-add" class="workspace-button" data-copy="addFruit">Add fruit</button>
+                <button type="button" id="checklist-reset" class="text-action" data-copy="clearChecklist">Clear list</button>
+              </div>
+              <p id="checklist-message" class="workspace-message" role="status"></p>
+            </section>
+
+            <div class="drop-zone" id="media-start">
+              <span class="upload-icon" aria-hidden="true"></span>
+              <p id="drop-copy">Drag the image here or select a file on your computer.</p>
+              <button class="action choose-photo" id="choose-media" type="button">Select an image</button>
+              <button class="text-action" id="use-example" type="button" data-copy="example">Use example photo</button>
+            </div>
+            <section class="analysis" id="analysis" aria-labelledby="analysis-title" hidden>
+              <div class="analysis-header">
+                <h3 id="analysis-title" tabindex="-1" data-copy="analysis">Fruit analysis</h3>
+                <fieldset class="overlay-options segmented" id="overlay-options" aria-label="Object highlighting" data-label="highlighting">
+                  <label><input type="radio" name="result-overlay" value="boxes" checked><span class="segment"><span class="mode-icon box-icon" aria-hidden="true"></span><span data-copy="boxes">Boxes</span></span></label>
+                  <label><input type="radio" name="result-overlay" value="masks"><span class="segment"><span class="mode-icon mask-icon" aria-hidden="true"></span><span data-copy="masks">Color masks</span></span></label>
+                </fieldset>
+              </div>
+
+              <div class="analysis-grid">
+                <div class="analysis-photo-column">
+                  <div id="preview-filters"></div>
+                  <figure class="analysis-photo" id="analysis-preview">
+                    <div class="analysis-image-wrap" id="analysis-image-wrap" hidden>
+                      <img id="analysis-image" alt="Selected photo">
+                    </div>
+                    <video id="analysis-video" playsinline preload="auto" aria-hidden="true" hidden></video>
+                    <video id="analysis-camera" autoplay muted playsinline aria-hidden="true" hidden></video>
+                    <canvas id="annotated-frame" role="img" aria-label="Fruit detections" data-label="detectedFrame" hidden></canvas>
+                    <div class="annotation-labels" id="annotation-labels" hidden></div>
+                  </figure>
+                  <details class="extra-annotation-labels" id="extra-annotation-labels" hidden>
+                    <summary data-copy="moreAnnotationLabels">More fruit labels</summary>
+                    <div class="extra-annotation-buttons" id="extra-annotation-buttons"></div>
+                  </details>
+                  <button type="button" class="workspace-button restore-annotations" id="restore-annotations" data-copy="restoreAnnotations" hidden>Restore hidden annotations</button>
+                  <div class="video-controls" id="video-controls" hidden>
+                    <button id="play-video" type="button" data-copy="playVideo" disabled>Play</button>
+                    <input id="seek-video" type="range" min="0" max="0" step="0.04" value="0" aria-label="Video position" data-label="videoPosition" disabled>
+                    <span id="video-time">0:00 / 0:00</span>
+                  </div>
+                  <button type="button" class="analysis-upload" id="replace-media">
+                    <span>
+                      <strong id="replace-label">Upload a new photo</strong>
+                      <span id="replace-hint">JPEG or PNG, up to 12 MB.</span>
+                    </span>
+                    <span class="upload-arrow" aria-hidden="true"></span>
+                  </button>
+                </div>
+
+                <section class="results" id="analysis-results" aria-labelledby="results-title">
+                  <h4 id="results-title" data-copy="results">Test results</h4>
+                  <p id="analysis-status" role="status"></p>
+                  <span class="frame-rate" id="frame-rate" hidden></span>
+                  <p class="analysis-note" id="video-fallback" role="status" hidden></p>
+                  <p class="analysis-note" id="analysis-note" role="status" hidden></p>
+                  <dl class="results-list">
+                    <div><dt data-copy="apple">apple</dt><dd data-class="apple" data-pending>—</dd></div>
+                    <div><dt data-copy="banana">banana</dt><dd data-class="banana" data-pending>—</dd></div>
+                    <div><dt data-copy="pear">pear</dt><dd data-class="pear" data-pending>—</dd></div>
+                    <div><dt data-copy="orange">orange</dt><dd data-class="orange" data-pending>—</dd></div>
+                  </dl>
+                  <button type="button" class="action retry-analysis" id="retry-analysis" data-copy="retry" hidden>Try again</button>
+                  <div class="result-actions">
+                    <button type="button" class="action" id="calorie-open" data-copy="calorieTitle" hidden>Calories</button>
+                    <button type="button" class="action save-result" id="save-result" data-copy="saveResult" hidden>Save result</button>
+                  </div>
+                  <p class="workspace-message" id="save-message" role="status"></p>
+                </section>
+              </div>
+            </section>
+            <p class="upload-error" id="upload-error" role="status"></p>
+            <fieldset class="fruit-filters" id="fruit-filters">
+              <legend data-copy="fruitFilter">Fruit filter</legend>
+              <label class="fruit-filter-all"><input type="checkbox" id="all-fruits" checked><span data-copy="allFruits">All fruits</span></label>
+              <label><input type="checkbox" value="apple" data-fruit="apple" checked><span data-copy="apples">Apples</span></label>
+              <label><input type="checkbox" value="banana" data-fruit="banana" checked><span data-copy="bananas">Bananas</span></label>
+              <label><input type="checkbox" value="pear" data-fruit="pear" checked><span data-copy="pears">Pears</span></label>
+              <label><input type="checkbox" value="orange" data-fruit="orange" checked><span data-copy="oranges">Oranges</span></label>
+              <label><input type="checkbox" id="other-fruits" checked><span data-copy="otherFruits">Other fruits</span></label>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="statistics" aria-labelledby="statistics-title">
+          <h2 class="section-pill statistics-pill" id="statistics-title" data-copy="statistics">Statistics</h2>
+          <div class="statistics-board">
+            <dl class="statistics-cards">
+              <div class="statistic">
+                <dt id="statistics-results-label">Saved in the shared gallery</dt>
+                <dd id="statistics-results">—</dd>
+              </div>
+              <div class="statistic">
+                <dt id="statistics-fruits-label">Fruits in the shared results</dt>
+                <dd id="statistics-fruits">—</dd>
+              </div>
+              <div class="statistic">
+                <dt data-copy="evaluationPhotos">Test photos</dt>
+                <dd id="statistics-test-photos">—</dd>
+              </div>
+              <div class="statistic">
+                <dt data-copy="evaluationObjects">Annotated test objects</dt>
+                <dd id="statistics-test-objects">—</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="confidence" aria-labelledby="confidence-title">
+          <details class="confidence-info">
+            <summary><span data-copy="evaluationMetric">How AP is measured</span> <span class="info-icon" aria-hidden="true">i</span></summary>
+            <p data-copy="evaluationMetricInfo">AP compares predictions with human annotations at IoU thresholds from 0.50 to 0.95. mAP averages AP across the four classes.</p>
+          </details>
+          <h2 class="section-pill confidence-pill" id="confidence-title" data-copy="modelEvaluation">Model evaluation</h2>
+          <p class="confidence-copy" data-copy="evaluationDataset">RF-DETR-Seg Medium on held-out photos with mild noise.</p>
+
+          <div class="confidence-card">
+            <dl class="evaluation-summary">
+              <div><dt data-copy="boxMeanAp">Box mAP</dt><dd id="statistics-box-ap">—</dd></div>
+              <div><dt data-copy="maskMeanAp">Mask mAP</dt><dd id="statistics-mask-ap">—</dd></div>
+            </dl>
+            <p class="evaluation-class-label" id="class-ap-label" data-copy="boxApByClass">Box AP by class</p>
+            <div class="confidence-row" data-class-ap="apple"><span id="confidence-apple" data-copy="apple">apple</span><meter max="1" value="0" aria-labelledby="class-ap-label confidence-apple" hidden></meter><span>—</span></div>
+            <div class="confidence-row" data-class-ap="banana"><span id="confidence-banana" data-copy="banana">banana</span><meter max="1" value="0" aria-labelledby="class-ap-label confidence-banana" hidden></meter><span>—</span></div>
+            <div class="confidence-row" data-class-ap="pear"><span id="confidence-pear" data-copy="pear">pear</span><meter max="1" value="0" aria-labelledby="class-ap-label confidence-pear" hidden></meter><span>—</span></div>
+            <div class="confidence-row" data-class-ap="orange"><span id="confidence-orange" data-copy="orange">orange</span><meter max="1" value="0" aria-labelledby="class-ap-label confidence-orange" hidden></meter><span>—</span></div>
+          </div>
+        </section>
+
+        <div class="bottom-band" aria-hidden="true"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <input id="media-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>
+  <dialog id="calorie-dialog" class="account-dialog calorie-dialog" aria-labelledby="calorie-title">
+    <header class="account-header">
+      <h2 id="calorie-title" data-copy="calorieTitle">Calories</h2>
+      <form method="dialog"><button type="submit" class="workspace-button" data-label="close" aria-label="Close">×</button></form>
+    </header>
+    <fieldset class="segmented calorie-mode" data-label="calorieMode" aria-label="Weight source">
+      <label><input type="radio" name="calorie-mode" value="estimate" checked><span class="segment" data-copy="calorieEstimate">Estimate</span></label>
+      <label><input type="radio" name="calorie-mode" value="manual"><span class="segment" data-copy="calorieManual">Enter weight</span></label>
+    </fieldset>
+    <ol class="calorie-items" id="calorie-items"></ol>
+    <footer class="calorie-footer">
+      <p class="calorie-total">
+        <strong id="calorie-label" data-copy="calorieTotal">Total</strong>
+        <output id="calorie-value" aria-labelledby="calorie-label"></output>
+      </p>
+      <p class="calorie-note" id="calorie-note" role="status"></p>
+      <a class="calorie-reference" href="https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR/SR28/reports/sr28fg09.pdf" data-copy="calorieReference">USDA reference data</a>
+    </footer>
+  </dialog>
+  <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title">
+    <div class="account-header">
+      <div>
+        <h2 id="account-title" data-copy="account">Account</h2>
+        <p id="account-name" class="account-name" data-copy="guest">Guest</p>
+      </div>
+      <form method="dialog"><button type="submit" class="workspace-button" data-label="close" aria-label="Close">×</button></form>
+    </div>
+    <nav class="account-tabs" aria-label="Account navigation" data-label="accountTabs">
+      <button type="button" class="workspace-button" data-account-view="mine" data-copy="history">History</button>
+      <button type="button" class="workspace-button" data-account-view="shared" data-copy="sharedHistory">Shared</button>
+      <button type="button" class="workspace-button" data-account-view="settings" data-copy="settings" hidden>Settings</button>
+    </nav>
+    <p id="account-message" class="workspace-message" role="status"></p>
+
+    <section id="account-auth">
+      <p data-copy="guestHistory">Sign in to save results and download your history.</p>
+      <p id="account-https" class="workspace-message" hidden data-copy="httpsRequired">Open Fresh over HTTPS or on localhost to sign in.</p>
+      <a id="account-secure-link" class="workspace-button" data-copy="secureAccount" hidden>Open secure Fresh</a>
+      <form id="auth-form" class="account-form">
+        <label for="auth-username" data-copy="username">Username</label>
+        <input id="auth-username" name="username" type="text" autocomplete="username" minlength="3" maxlength="30" autocapitalize="none" spellcheck="false" required>
+        <label for="auth-password" data-copy="password">Password</label>
+        <input id="auth-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <p id="auth-hint" class="form-hint" data-copy="registrationHint" hidden>Use 3–30 Latin letters, digits or . _ - for your username and at least 12 characters for your password.</p>
+        <div class="account-buttons">
+          <button type="submit" class="action" id="auth-submit" data-copy="signIn">Sign in</button>
+          <button type="button" id="auth-switch" class="workspace-button" data-copy="register">Create an account</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="account-history" hidden>
+      <div class="account-buttons history-actions">
+        <a href="/api/fresh/export" id="history-download" class="action" data-copy="downloadHistory" download>Download ZIP</a>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+
+    <section id="account-settings" hidden>
+      <fieldset class="sharing-options">
+        <legend data-copy="sharing">History visibility</legend>
+        <label><input type="radio" name="history-sharing" value="private" checked> <span data-copy="privateHistory">Only me</span></label>
+        <label><input type="radio" name="history-sharing" value="public"> <span data-copy="publicHistory">All visitors</span></label>
+      </fieldset>
+      <p class="form-hint" data-copy="sharingHint">All visitors can see the saved images and counts in Shared when this is enabled.</p>
+      <details class="password-settings">
+        <summary data-copy="changePassword">Change password</summary>
+        <form id="password-form" class="account-form">
+          <label for="current-password" data-copy="currentPassword">Current password</label>
+          <input id="current-password" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" required>
+          <label for="new-password" data-copy="newPassword">New password</label>
+          <input id="new-password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+          <div class="account-buttons"><button type="submit" class="action" data-copy="changePassword">Change password</button></div>
+        </form>
+      </details>
+      <button type="button" id="logout" class="workspace-button" data-copy="signOut">Sign out</button>
+    </section>
+  </dialog>
+</body>
+</html>

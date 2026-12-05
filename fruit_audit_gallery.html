@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка разметки · RF-DETR-Seg Nano</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 1160px; padding: 28px 20px; background: Canvas; color: CanvasText; }
+  h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 36px); }
+  p { margin: 0.6em 0; }
+  a { color: LinkText; }
+  .toolbar, nav, .actions, .links, .card-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .toolbar { padding: 14px 0; border-top: 1px solid GrayText; margin-top: 18px; }
+  nav { padding: 12px 0; }
+  button, select { font: inherit; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  article { border: 1px solid GrayText; border-radius: 10px; padding: 16px; margin: 10px 0 18px; }
+  .card-header { justify-content: space-between; }
+  .photo-name { overflow-wrap: anywhere; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 5px; font-weight: 600; }
+  img { display: block; width: 100%; height: auto; max-height: 540px; object-fit: contain; background: Field; }
+  details { margin: 12px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  #detector { margin: 16px 0 28px; }
+  #detector iframe { width: 100%; height: 190px; border: 0; display: block; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  th, td { padding: 5px 9px; text-align: left; border-bottom: 1px solid GrayText; white-space: nowrap; }
+  @media (max-width: 560px) { article { padding: 10px; } .pair { gap: 5px; } }
+</style>
+</head>
+<body>
+<p id="gallery-links"></p>
+<section id="detector" hidden>
+  <iframe id="detector-frame" title="Детекция фруктов"></iframe>
+</section>
+<h1 id="heading">Проверка разметки</h1>
+<p id="summary"></p>
+<p>Проверь маски на фото и отметь кадры, которые нужно оставить или исключить.</p>
+<div class="toolbar">
+  <label>Выборка <select id="split"><option value="">Все</option><option>train</option><option>val</option></select></label>
+  <label>Класс <select id="fruit-class"><option value="">Все</option></select></label>
+  <label>Разметка <select id="labels">
+    <option value="">Вся</option><option value="empty">Пустая</option>
+    <option value="objects">С объектами</option><option value="issue">Ошибка файла</option>
+  </select></label>
+  <label>Уверенность Nano <select id="confidence">
+    <option value="0">Любая</option><option value="0.60">от 0,60</option>
+    <option value="0.80">от 0,80</option><option value="0.90">от 0,90</option>
+  </select></label>
+  <label><span id="curation-label">Автоочистка</span> <select id="curation">
+    <option value="">Все</option><option value="unexplained">Исключены из train</option>
+    <option value="hard_negative">Сложные негативы</option>
+    <option value="unmatched">Предсказания вне разметки</option><option value="review_val">Проверить val</option>
+  </select></label>
+  <label>Решение <select id="decision">
+    <option value="">Все</option><option value="pending">Без решения</option>
+    <option value="keep">Оставить</option><option value="drop">Исключить</option>
+  </select></label>
+  <button type="button" id="export">Скачать решения CSV</button>
+  <a href="scores.csv" download>Все оценки CSV</a>
+  <a id="curation-csv" href="curation.csv" download>Очистка CSV</a>
+</div>
+<details id="metrics" hidden>
+  <summary>Метрики по классам</summary>
+  <p>Совпадение масок учитывается при IoU ≥ 0,50 и совпадающем классе. <a href="per_class.csv" download>CSV</a></p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Выборка</th><th>Класс</th><th>Объекты</th><th>Найдено</th><th>Пропуски</th><th>Лишние</th><th>Precision</th><th>Recall</th></tr></thead>
+      <tbody id="metrics-rows"></tbody>
+    </table>
+  </div>
+</details>
+<details id="other-metrics" hidden>
+  <summary>Ошибки на других размеченных классах</summary>
+  <p>В таблице посчитаны лишние маски Nano, совпавшие с объектами широкой разметки при IoU ≥ 0,50. <a href="other_classes.csv" download>CSV</a></p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Выборка</th><th>Разметка</th><th>Фото</th><th>Объекты</th><th>Как orange</th><th>Как banana</th><th>Как apple</th><th>Как pear</th></tr></thead>
+      <tbody id="other-metrics-rows"></tbody>
+    </table>
+  </div>
+</details>
+<p id="stats" aria-live="polite"></p>
+<nav id="pages"></nav>
+<main id="cards"></main>
+<nav id="bottom-pages"></nav>
+<script type="application/json" id="data">AUDIT_DATA_JSON</script>
+<script>
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const split = document.getElementById("split");
+  const fruitClass = document.getElementById("fruit-class");
+  const labels = document.getElementById("labels");
+  const confidence = document.getElementById("confidence");
+  const curation = document.getElementById("curation");
+  const decision = document.getElementById("decision");
+  const storageKey = "fruit-review-" + data.audit_id;
+  const number = new Intl.NumberFormat("ru-RU", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const percent = new Intl.NumberFormat("ru-RU", {style: "percent", maximumFractionDigits: 1});
+  const citrus = new Set(["orange", "grapefruit", "lemon (plant)", "lemon", "lime", "mandarin", "tangerine"]);
+  const trained = data.splits?.includes("test");
+  const query = new URLSearchParams(location.search);
+  const decisions = new Map();
+  const pageSize = 20;
+  let page = 0;
+  for (const name of data.splits || []) {
+    if (![...split.options].some(option => option.value === name)) split.add(new Option(name));
+  }
+  if (trained) {
+    document.getElementById("curation-label").textContent = "Ошибки";
+    curation.replaceChildren(new Option("Все", ""), new Option("На других классах", "other"));
+    document.getElementById("curation-csv").hidden = true;
+  }
+  const availableClasses = new Set([
+    ...data.review.flatMap(classesOnPhoto),
+    ...(data.metrics || []).map(row => row.name),
+    ...(data.other_metrics || []).map(row => row.name),
+  ]);
+  if ([...availableClasses].some(name => citrus.has(name))) fruitClass.add(new Option("Цитрусы", "citrus"));
+  for (const name of [...availableClasses].sort()) fruitClass.add(new Option(name));
+  for (const [select, key] of [[split, "split"], [fruitClass, "class"], [curation, "curation"]]) {
+    const selected = query.get(key);
+    if ([...select.options].some(option => option.value === selected)) select.value = selected;
+  }
+  if (data.title) {
+    document.getElementById("heading").textContent = data.title;
+    document.title = data.title;
+  }
+  const galleryLinks = document.getElementById("gallery-links");
+  if (location.pathname.startsWith("/trained/")) {
+    galleryLinks.append(link("Галерея Kaggle", "/"), " · ", link("Детекция фото", "/detect/"), " · ", link("Синтетика", "/synthetic/"));
+  } else if (location.pathname === "/" || location.pathname === "/index.html") {
+    galleryLinks.append(link("Галерея исходного обучения Nano", "/trained/"), " · ", link("Детекция фото", "/detect/"), " · ", link("Синтетика", "/synthetic/"));
+  }
+  if (galleryLinks.hasChildNodes()) {
+    const frame = document.getElementById("detector-frame");
+    frame.addEventListener("load", () => {
+      const content = frame.contentDocument?.querySelector("main");
+      if (!content) return;
+      const observer = new ResizeObserver(() => {
+        frame.style.height = `${Math.ceil(content.getBoundingClientRect().height + 2)}px`;
+      });
+      observer.observe(content);
+    }, {once: true});
+    frame.src = "/detect/?embed=1";
+    document.getElementById("detector").hidden = false;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    for (const row of data.review) {
+      if (["keep", "drop"].includes(saved[row.photo])) decisions.set(row.photo, saved[row.photo]);
+    }
+  } catch {
+    /* Review decisions can still be exported if local storage is unavailable. */
+  }
+
+  document.getElementById("summary").textContent =
+    `RF-DETR-Seg Nano · ${data.total} фото · ${data.review.length} на просмотр · уверенность ≥ ${number.format(data.confidence)}`;
+
+  function classesOnPhoto(row) {
+    return [row.label_classes, row.pred_classes, row.other_classes]
+      .filter(Boolean).flatMap(names => names.split(", "));
+  }
+
+  function selectedClass(name) {
+    return !fruitClass.value || (fruitClass.value === "citrus" ? citrus.has(name) : fruitClass.value === name);
+  }
+
+  function element(tag, text = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function action(label, callback) {
+    const button = element("button", label);
+    button.type = "button";
+    button.addEventListener("click", callback);
+    return button;
+  }
+
+  function link(label, url) {
+    const anchor = element("a", label);
+    anchor.href = url;
+    anchor.target = "_blank";
+    anchor.rel = "noopener";
+    return anchor;
+  }
+
+  function updateStats() {
+    const dropped = [...decisions.values()].filter(status => status === "drop").length;
+    document.getElementById("stats").textContent =
+      `Оставить · ${decisions.size - dropped}  Исключить · ${dropped}  Без решения · ${data.review.length - decisions.size}`;
+  }
+
+  function card(row) {
+    const article = element("article");
+    const header = element("div");
+    header.className = "card-header";
+    const loss = row.mask_loss == null ? "Ошибка данных" : `Loss ${number.format(row.mask_loss)}`;
+    const links = element("div");
+    links.className = "links";
+    links.append(link("Фото", row.original_url));
+    if (row.label_url) links.append(link("Разметка TXT", row.label_url));
+    header.append(element("strong", `${loss} · ${row.split}`), links);
+    const name = element("p", row.photo.split("/").pop());
+    name.className = "photo-name";
+    article.append(header, name);
+    if (row.issue) article.append(element("p", row.issue));
+    if (row.mask_loss != null) {
+      article.append(element("p", `Объектов в четырёхклассовом TXT · ${row.gt}  Nano · ${row.pred}  Пропуски · ${row.missed}  Лишние · ${row.extra}`));
+    }
+    if (row.overlays) {
+      const pair = element("div");
+      pair.className = "pair";
+      const reference = trained && row.other_classes ? "Разметка с другими классами"
+        : row.gt ? "Разметка" : row.other_classes ? "Другие фрукты по манифесту" : "Фото";
+      for (const [index, title] of [reference, "Nano"].entries()) {
+        const figure = element("figure");
+        const image = element("img");
+        image.src = row.overlays[index];
+        image.alt = title;
+        image.loading = "lazy";
+        figure.append(element("figcaption", title), linkImage(image));
+        pair.append(figure);
+      }
+      article.append(pair);
+    }
+    if (row.other_classes) {
+      const source = trained ? "В широкой разметке" : "В манифесте";
+      article.append(element("p", `${source} · ${row.other_classes}`));
+    }
+    for (const match of row.other_class_matches || []) {
+      article.append(element("p", `${match.label} → ${match.prediction} · уверенность ${number.format(match.confidence)}`));
+    }
+    if (row.curation_reason === "unexplained" || row.curation_reason === "review_val") {
+      const status = row.curation_reason === "unexplained" ? "Автоисключение из train" : "Проверить val";
+      article.append(element("p", `${status} · уверенность вне разметки ${number.format(row.unexplained_confidence)}`));
+    } else if (row.unexplained_confidence > 0) {
+      article.append(element("p", `Предсказание вне разметки · ${number.format(row.unexplained_confidence)}`));
+    }
+    if (row.curation_reason === "hard_negative") {
+      article.append(element("p", `Сложный негатив · совпадение с другим фруктом ${number.format(row.background_confidence)}`));
+    }
+    const controls = element("div");
+    controls.className = "actions";
+    function setDecision(value) {
+      if (value) decisions.set(row.photo, value);
+      else decisions.delete(row.photo);
+      try { localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(decisions))); } catch {}
+      if (decision.value) render();
+      else {
+        updateButtons();
+        updateStats();
+      }
+    }
+    const keep = action("Оставить", () => setDecision("keep"));
+    const drop = action("Исключить", () => setDecision("drop"));
+    const reset = action("Сбросить", () => setDecision(""));
+    function updateButtons() {
+      keep.setAttribute("aria-pressed", decisions.get(row.photo) === "keep");
+      drop.setAttribute("aria-pressed", decisions.get(row.photo) === "drop");
+      reset.disabled = !decisions.has(row.photo);
+    }
+    updateButtons();
+    controls.append(keep, drop, reset);
+    article.append(controls);
+    return article;
+  }
+
+  function linkImage(image) {
+    const anchor = link("", image.src);
+    anchor.append(image);
+    return anchor;
+  }
+
+  function render() {
+    const filtered = data.review.filter(row => {
+      const labelType = row.issue ? "issue" : row.gt ? "objects" : "empty";
+      const matchesCuration = {
+        unmatched: row.unexplained_confidence > 0,
+        other: row.other_class_matches?.length > 0,
+      };
+      const classes = curation.value === "other"
+        ? (row.other_class_matches || []).flatMap(match => [match.label, match.prediction])
+        : classesOnPhoto(row);
+      return (!split.value || row.split === split.value) &&
+        (!labels.value || labels.value === labelType) &&
+        (!fruitClass.value || classes.some(selectedClass)) &&
+        Number(confidence.value) <= (row.max_confidence ?? 0) &&
+        (!curation.value || (matchesCuration[curation.value] ?? curation.value === row.curation_reason)) &&
+        (!decision.value || (decisions.get(row.photo) || "pending") === decision.value);
+    });
+    if (curation.value === "unmatched") {
+      filtered.sort((a, b) => b.unexplained_confidence - a.unexplained_confidence);
+    }
+    const pages = Math.ceil(filtered.length / pageSize);
+    page = Math.min(page, Math.max(0, pages - 1));
+    for (const id of ["pages", "bottom-pages"]) {
+      const nav = document.getElementById(id);
+      const previous = action("Назад", () => { page--; render(); window.scrollTo(0, 0); });
+      const next = action("Дальше", () => { page++; render(); window.scrollTo(0, 0); });
+      previous.disabled = page === 0;
+      next.disabled = page + 1 >= pages;
+      nav.replaceChildren(previous, element("span", pages ? `${page + 1} / ${pages} · ${filtered.length} фото` : "Нет подходящих фото"), next);
+    }
+    document.getElementById("cards").replaceChildren(...filtered.slice(page * pageSize, (page + 1) * pageSize).map(card));
+    updateStats();
+    renderTable("metrics", data.metrics, row => [
+      row.split, row.name, row.gt, row.matches, row.missed, row.extra,
+      row.precision == null ? "—" : percent.format(row.precision),
+      row.recall == null ? "—" : percent.format(row.recall),
+    ]);
+    renderTable("other-metrics", data.other_metrics, row => [
+      row.split, row.name, row.photos, row.objects, row.orange, row.banana, row.apple, row.pear,
+    ]);
+  }
+
+  function renderTable(id, rows, columns) {
+    const visible = (rows || []).filter(row => (!split.value || row.split === split.value) && selectedClass(row.name));
+    document.getElementById(id).hidden = !visible.length;
+    document.getElementById(id + "-rows").replaceChildren(...visible.map(row => {
+      const tr = element("tr");
+      tr.append(...columns(row).map(value => element("td", String(value))));
+      return tr;
+    }));
+  }
+
+  for (const filter of [split, fruitClass, labels, confidence, curation, decision]) {
+    filter.addEventListener("change", () => { page = 0; render(); });
+  }
+  document.getElementById("export").addEventListener("click", () => {
+    const field = value => '"' + value.replaceAll('"', '""') + '"';
+    const rows = [...decisions].map(([photo, action]) => [data.audit_id, photo, action].map(field).join(","));
+    const url = URL.createObjectURL(new Blob([["audit_id,photo,decision", ...rows].join("\n") + "\n"], {type: "text/csv;charset=utf-8"}));
+    const anchor = element("a");
+    anchor.href = url;
+    anchor.download = `review-${data.audit_id}.csv`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  render();
+</script>
+</body>
+</html>

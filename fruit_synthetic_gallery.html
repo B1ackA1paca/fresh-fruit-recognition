@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Синтетические кадры</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 16px system-ui, sans-serif;
+    background: #101318;
+    color: #eef4fa;
+    --muted: #a4b4c5;
+    --line: #334154;
+    --surface: #181f29;
+    --accent: #a4d3ff;
+  }
+  * { box-sizing: border-box; }
+  body { max-width: 1440px; margin: auto; padding: 18px clamp(12px, 3vw, 36px) 25px; }
+  body.gallery-locked { overflow: hidden; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  nav, .toolbar, .pagination, .actions, .details, .classes, .downloads {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  }
+  nav { gap: 10px 20px; margin-bottom: 14px; }
+  h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin: 0 0 14px; }
+  button, select, input { font: inherit; }
+  button, select, input {
+    min-height: 39px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--surface); color: inherit; padding: 7px 10px;
+  }
+  button, select { cursor: pointer; }
+  button:hover:not(:disabled), select:hover { border-color: #749cc7; background: #222f3e; }
+  button:disabled, select:disabled, input:disabled { opacity: .46; cursor: default; }
+  button[aria-pressed="true"] { background: var(--accent); color: #132339; border-color: var(--accent); }
+  button[aria-pressed="true"]:hover:not(:disabled) { background: #c1e1ff; }
+  :focus-visible { outline: 2px solid #d5eaff; outline-offset: 3px; }
+  .toolbar { justify-content: space-between; margin-bottom: 10px; }
+  .filter { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .filter select { color: #eef4fa; }
+  .pagination, .actions { gap: 7px; }
+  .pagination input { width: 4.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .pagination span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stage {
+    display: grid; place-items: center; overflow: hidden; position: relative;
+    height: clamp(340px, calc(100dvh - 300px), 830px);
+    border: 1px solid var(--line); border-radius: 10px; background: #090c10;
+  }
+  canvas { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  #message { position: absolute; margin: 0; padding: 10px 16px; max-width: 90%; text-align: center; color: var(--muted); }
+  .details { min-height: 38px; justify-content: space-between; margin: 8px 0; font-size: .9rem; }
+  .classes { list-style: none; padding: 0; margin: 0; gap: 6px; }
+  .classes li { padding: 3px 8px; border-radius: 5px; background: var(--surface); white-space: nowrap; }
+  #frame-info { color: var(--muted); margin-right: auto; }
+  .downloads { white-space: nowrap; }
+  .thumbnails { position: relative; display: flex; gap: 7px; overflow-x: auto; padding: 3px 2px 6px; }
+  .thumbnail {
+    display: block; flex: 1 0 89px; max-width: 170px; min-height: 0;
+    padding: 2px; border: 2px solid transparent; background: var(--surface);
+  }
+  .thumbnail[aria-current="true"] { border-color: var(--accent); }
+  .thumbnail img { width: 100%; height: 71px; display: block; object-fit: contain; }
+  .viewer.expanded {
+    position: fixed; inset: 0; z-index: 1; background: #101318;
+    padding: clamp(8px, 2vw, 20px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .viewer.expanded .stage { height: 100%; min-height: 0; max-height: none; aspect-ratio: auto; }
+  [hidden] { display: none !important; }
+  @media (max-width: 650px) {
+    .stage { height: auto; max-height: 58dvh; aspect-ratio: var(--photo-ratio, 4 / 3); }
+    .stage canvas { position: absolute; inset: 0; }
+    .toolbar { gap: 8px; }
+    #frame-info { width: 100%; }
+    .thumbnail { flex-basis: 76px; }
+    .thumbnail img { height: 49px; }
+    .viewer.expanded .thumbnails { display: none; }
+  }
+</style>
+</head>
+<body>
+<nav aria-label="Галереи">
+  <a href="/">Проверка разметки</a>
+  <a href="/trained/">Галерея обучения</a>
+  <a href="/detect/">Детекция фото</a>
+</nav>
+<h1>Синтетические кадры</h1>
+<main class="viewer" id="viewer">
+  <div class="toolbar">
+    <label class="filter">Кадры
+      <select id="filter" disabled>
+        <option value="composites">Все композиты</option>
+        <option value="dense">13–20 фруктов</option>
+        <option value="overlap">С перекрытиями</option>
+        <option value="noise">С мягким шумом</option>
+        <option value="background">Фоновые кадры</option>
+      </select>
+    </label>
+    <form class="pagination" id="jump" novalidate>
+      <button type="button" id="previous" title="Стрелка влево" disabled>Назад</button>
+      <input id="position" type="number" min="1" step="1" value="1" aria-label="Номер кадра" disabled>
+      <span>/ <span id="total">0</span></span>
+      <button type="button" id="next" title="Стрелка вправо" disabled>Дальше</button>
+    </form>
+    <div class="actions">
+      <button id="masks" type="button" aria-pressed="false" title="Клавиша M" disabled>Показать маски</button>
+      <button id="expand" type="button" aria-pressed="false">На весь экран</button>
+    </div>
+  </div>
+  <div class="stage">
+    <canvas id="canvas" role="img" aria-label="Синтетический кадр" hidden></canvas>
+    <p id="message" role="status">Загружаю галерею…</p>
+  </div>
+  <div class="details" id="details" hidden>
+    <ul class="classes" id="classes" aria-label="Классы в разметке"></ul>
+    <span id="frame-info" aria-live="polite"></span>
+    <div class="downloads">
+      <a id="raw" target="_blank" rel="noopener">Открыть JPG</a>
+      <a id="label" download>Разметка TXT</a>
+    </div>
+  </div>
+  <div class="thumbnails" id="thumbnails" aria-label="Соседние кадры"></div>
+</main>
+<script>
+  const fruit = [
+    {name: "апельсин", plural: "Апельсины", color: "#ff9f56"},
+    {name: "банан", plural: "Бананы", color: "#ffe36c"},
+    {name: "яблоко", plural: "Яблоки", color: "#81edac"},
+    {name: "груша", plural: "Груши", color: "#c5a5ff"},
+  ];
+  const byId = id => document.getElementById(id);
+  const viewer = byId("viewer");
+  const canvas = byId("canvas");
+  const stage = canvas.parentElement;
+  const ctx = canvas.getContext("2d");
+  const filter = byId("filter");
+  const position = byId("position");
+  const previous = byId("previous");
+  const next = byId("next");
+  const masks = byId("masks");
+  const expand = byId("expand");
+  const thumbnails = byId("thumbnails");
+  const filters = {
+    composites: row => row.objects > 0,
+    dense: row => row.objects >= 13,
+    overlap: row => row.occluded > 0,
+    noise: row => row.noise,
+    background: row => row.objects === 0,
+  };
+  let catalog;
+  let visible = [];
+  let index = 0;
+  let current = null;
+  let loading = null;
+  let showMasks = false;
+  let expanded = false;
+
+  function showMessage(text) {
+    byId("message").textContent = text;
+    byId("message").hidden = !text;
+  }
+
+  function source(row, folder, ext) {
+    return `./${row.set}/${folder}/${encodeURIComponent(row.id)}.${ext}`;
+  }
+
+  function readMasks(text) {
+    return text.split(/\r?\n/).filter(line => line.trim()).map(line => {
+      const [category, ...points] = line.trim().split(/\s+/).map(Number);
+      if (!fruit[category] || points.length < 6 || points.length % 2 ||
+          points.some(value => !Number.isFinite(value) || value < 0 || value > 1)) {
+        throw new Error("Некорректный полигон");
+      }
+      return {category, points};
+    });
+  }
+
+  function draw() {
+    if (!current) return;
+    const {photo, polygons} = current;
+    const width = photo.naturalWidth;
+    const height = photo.naturalHeight;
+    stage.style.setProperty("--photo-ratio", `${width} / ${height}`);
+    canvas.width = width;
+    canvas.height = height;
+    const overlay = showMasks && polygons.length;
+    canvas.setAttribute("aria-label", overlay ? "Синтетический кадр с масками разметки" : "Синтетический кадр");
+    ctx.drawImage(photo, 0, 0);
+    if (!overlay) return;
+
+    const tags = [];
+    for (const {category, points} of polygons) {
+      const shape = new Path2D();
+      let left = width;
+      let top = height;
+      for (let i = 0; i < points.length; i += 2) {
+        const x = points[i] * width;
+        const y = points[i + 1] * height;
+        if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+      }
+      shape.closePath();
+      const {color, name} = fruit[category];
+      ctx.fillStyle = color + "62";
+      ctx.fill(shape);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.4, width / 430);
+      ctx.stroke(shape);
+      tags.push({color, name, left, top});
+    }
+
+    const textSize = Math.max(13, Math.round(width / 47));
+    ctx.font = `600 ${textSize}px system-ui, sans-serif`;
+    ctx.textBaseline = "top";
+    const written = [];
+    for (const {color, name, left, top} of tags) {
+      const boxWidth = ctx.measureText(name).width + 10;
+      const boxHeight = textSize + 6;
+      const x = Math.max(0, Math.min(left, width - boxWidth));
+      const positions = [Math.max(0, top - boxHeight - 2), top - 2 * boxHeight - 4, top + 2];
+      const y = positions.find(value =>
+        value >= 0 && value + boxHeight <= height &&
+        written.every(box => x + boxWidth <= box.left || x >= box.right ||
+          value + boxHeight <= box.top || value >= box.bottom)
+      );
+      if (y === undefined) continue;
+      written.push({left: x, right: x + boxWidth, top: y, bottom: y + boxHeight});
+      ctx.fillStyle = "#141a23eb";
+      ctx.fillRect(x, y, boxWidth, boxHeight);
+      ctx.fillStyle = color;
+      ctx.fillText(name, x + 5, y + 3);
+    }
+  }
+
+  function renderDetails(row) {
+    const list = byId("classes");
+    list.replaceChildren();
+    row.counts.forEach((amount, category) => {
+      if (!amount) return;
+      const tag = document.createElement("li");
+      tag.style.color = fruit[category].color;
+      tag.textContent = `${fruit[category].plural} · ${amount}`;
+      list.append(tag);
+    });
+    const info = [catalog.sets[row.set]];
+    if (row.occluded) info.push(`перекрытых фруктов ${row.occluded}`);
+    if (row.noise) info.push("мягкий шум");
+    if (!row.objects) info.push("пустая разметка");
+    byId("frame-info").textContent = info.join(" · ");
+    byId("raw").href = source(row, "images", "jpg");
+    byId("label").href = source(row, "labels", "txt");
+    byId("details").hidden = false;
+  }
+
+  function renderThumbnails() {
+    const start = Math.max(0, Math.min(index - 3, visible.length - 7));
+    thumbnails.replaceChildren();
+    visible.slice(start, start + 7).forEach((row, offset) => {
+      const number = start + offset;
+      const button = document.createElement("button");
+      const image = new Image();
+      button.className = "thumbnail";
+      button.type = "button";
+      button.setAttribute("aria-label", `Кадр ${number + 1}`);
+      if (number === index) button.setAttribute("aria-current", "true");
+      image.alt = "";
+      image.decoding = "async";
+      image.loading = "lazy";
+      image.src = source(row, "images", "jpg");
+      button.append(image);
+      button.addEventListener("click", () => {
+        showFrame(number);
+        thumbnails.querySelector('[aria-current="true"]')?.focus({preventScroll: true});
+      });
+      thumbnails.append(button);
+    });
+    const active = thumbnails.querySelector('[aria-current="true"]');
+    if (active) thumbnails.scrollLeft = active.offsetLeft - (thumbnails.clientWidth - active.offsetWidth) / 2;
+  }
+
+  async function showFrame(value) {
+    loading?.abort();
+    current = null;
+    canvas.hidden = true;
+    masks.disabled = true;
+    index = Math.max(0, Math.min(Math.trunc(value), visible.length - 1));
+    const row = visible[index];
+    position.disabled = !row;
+    position.value = row ? String(index + 1) : "";
+    position.max = String(visible.length);
+    byId("total").textContent = String(visible.length);
+    previous.disabled = !row || index === 0;
+    next.disabled = !row || index === visible.length - 1;
+    renderThumbnails();
+
+    const query = new URLSearchParams(location.search);
+    query.set("filter", filter.value);
+    if (!row) {
+      query.delete("frame");
+      history.replaceState(null, "", `?${query}`);
+      showMessage("В этой подборке кадров нет.");
+      byId("details").hidden = true;
+      return;
+    }
+    query.set("frame", row.key);
+    history.replaceState(null, "", `?${query}`);
+    renderDetails(row);
+    showMessage("Загружаю кадр…");
+
+    const controller = new AbortController();
+    loading = controller;
+    const photo = new Image();
+    photo.src = source(row, "images", "jpg");
+    const labels = fetch(source(row, "labels", "txt"), {signal: controller.signal}).then(response => {
+      if (!response.ok) throw new Error("Файл разметки недоступен");
+      return response.text();
+    }).then(readMasks);
+    const [imageResult, maskResult] = await Promise.allSettled([photo.decode(), labels]);
+    if (controller.signal.aborted) return;
+    if (imageResult.status !== "fulfilled") {
+      showMessage("Не удалось открыть кадр. Можно перейти к следующему.");
+      return;
+    }
+    current = {photo, polygons: maskResult.status === "fulfilled" ? maskResult.value : []};
+    masks.disabled = !current.polygons.length;
+    canvas.hidden = false;
+    draw();
+    showMessage(maskResult.status === "rejected" ? "Не удалось загрузить маски." : "");
+  }
+
+  function applyFilter(key) {
+    visible = catalog.frames.filter(filters[filter.value]);
+    const selected = visible.findIndex(row => row.key === key);
+    showFrame(selected >= 0 ? selected : 0);
+  }
+
+  function toggleMasks() {
+    if (masks.disabled) return;
+    showMasks = !showMasks;
+    masks.setAttribute("aria-pressed", String(showMasks));
+    masks.textContent = showMasks ? "Скрыть маски" : "Показать маски";
+    draw();
+  }
+
+  function setExpanded(value) {
+    expanded = value;
+    viewer.classList.toggle("expanded", expanded);
+    document.body.classList.toggle("gallery-locked", expanded);
+    expand.setAttribute("aria-pressed", String(expanded));
+    expand.textContent = expanded ? "Свернуть" : "На весь экран";
+  }
+
+  function jumpToPosition() {
+    const frame = Number(position.value) - 1;
+    if (position.value && frame !== index) showFrame(frame);
+  }
+
+  filter.addEventListener("change", () => {
+    applyFilter(visible[index]?.key);
+  });
+  previous.addEventListener("click", () => showFrame(index - 1));
+  next.addEventListener("click", () => showFrame(index + 1));
+  byId("jump").addEventListener("submit", event => {
+    event.preventDefault();
+    jumpToPosition();
+  });
+  position.addEventListener("change", jumpToPosition);
+  masks.addEventListener("click", toggleMasks);
+  expand.addEventListener("click", () => setExpanded(!expanded));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && expanded) {
+      setExpanded(false);
+      return;
+    }
+    if ((event.target instanceof Element && event.target.matches("input, select, textarea")) ||
+        event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "ArrowLeft" && !previous.disabled) {
+      event.preventDefault();
+      showFrame(index - 1);
+    } else if (event.key === "ArrowRight" && !next.disabled) {
+      event.preventDefault();
+      showFrame(index + 1);
+    } else if (event.code === "KeyM" && !event.repeat) {
+      toggleMasks();
+    }
+  });
+
+  async function initialize() {
+    try {
+      const response = await fetch("./catalog.json", {cache: "no-cache"});
+      if (!response.ok) throw new Error("Каталог недоступен");
+      catalog = await response.json();
+      for (const row of catalog.frames) {
+        row.objects = row.counts.reduce((sum, count) => sum + count, 0);
+        row.key = `${row.set}/${row.id}`;
+      }
+      const query = new URLSearchParams(location.search);
+      if (Object.hasOwn(filters, query.get("filter"))) filter.value = query.get("filter");
+      filter.disabled = false;
+      applyFilter(query.get("frame") || "extra/household_lvis_000000081365_02");
+    } catch {
+      showMessage("Галерею не удалось загрузить. Обнови страницу.");
+    }
+  }
+  initialize();
+</script>
+</body>
+</html>
