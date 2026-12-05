@@ -58,6 +58,7 @@ const playVideo = document.querySelector("#play-video");
 const seekVideo = document.querySelector("#seek-video");
 const videoTime = document.querySelector("#video-time");
 const frameRate = document.querySelector("#frame-rate");
+const freezeFrame = document.querySelector("#live-freeze");
 const replaceMedia = document.querySelector("#replace-media");
 const replaceLabel = document.querySelector("#replace-label");
 const replaceHint = document.querySelector("#replace-hint");
@@ -109,6 +110,7 @@ let videoTitle = "";
 let videoId = "";
 let cameraStream = null;
 let cameraId = "";
+let frozenId = "";
 let frameRecognition;
 let mediaFrame;
 let hiddenTracks = [];
@@ -232,6 +234,12 @@ function renderDetections() {
   const isPhoto = mode === "photo";
   const video = mode === "live" ? analysisCamera : mode === "video" ? analysisVideo : null;
   const frame = isPhoto ? photo.result : mediaFrame;
+  const frozen = mode === "live" && Boolean(frozenId);
+  freezeFrame.hidden = mode !== "live" || !frame;
+  freezeFrame.dataset.copy = frozen ? "resumeCamera" : "freezeFrame";
+  const freezeCaption = text(freezeFrame.dataset.copy);
+  if (freezeFrame.textContent !== freezeCaption) freezeFrame.textContent = freezeCaption;
+  freezeFrame.setAttribute("aria-pressed", String(frozen));
   const activeClasses = new Set(fruitFilters.filter(input => input.checked).map(input => input.dataset.fruit));
   const hasSelection = activeClasses.size > 0 || otherFruits.checked;
   const requested = Array.from(overlayInputs).find(input => input.checked).value;
@@ -244,7 +252,7 @@ function renderDetections() {
   imageWrap.hidden = !isPhoto || Boolean(frame);
   preview.toggleAttribute("data-media", Boolean(video));
   preview.toggleAttribute("data-loading", Boolean(video && !video.videoWidth));
-  frameRate.hidden = !frame || fps === undefined || isPhoto || (mode === "video" && analysisVideo.paused);
+  frameRate.hidden = !frame || fps === undefined || isPhoto || frozen || (mode === "video" && analysisVideo.paused);
   if (!frameRate.hidden) frameRate.textContent = `${text("overlayRate")} · ${Math.round(fps)} FPS`;
 
   if (!frame) {
@@ -303,18 +311,18 @@ function renderDetections() {
       analysisNote.hidden = false;
     }
   } else {
-    layout = drawDetections(annotatedFrame, isPhoto ? source : null, drawing, visible, view, fruitName, video);
+    layout = drawDetections(annotatedFrame, isPhoto || frozen ? source : null, drawing, visible, view, fruitName, video);
   }
   annotations.render(layout);
   checklist.update(actual);
-  const id = isPhoto ? photo.id : mode === "video" ? videoId : cameraId;
+  const id = isPhoto ? photo.id : mode === "video" ? videoId : frozenId || cameraId;
   saveableFrame = {id, frame, source, marked, view, counts: actual, shown: counts, drawing, visible};
   accounts.resultAvailable(id, mode, !isPhoto && actual.size > 0);
   showCounts(counts, activeClasses, colors);
   calories.setAvailable(visible.length > 0);
   const videoStatus = analysisVideo.paused ? "videoPaused" : "videoAnalyzing";
   const status = !hasSelection ? text("noClasses") :
-    isPhoto ? detectionCount(visible.length) : text(mode === "live" ? "cameraOn" : videoStatus);
+    isPhoto ? detectionCount(visible.length) : text(frozen ? "freezeFrame" : mode === "live" ? "cameraOn" : videoStatus);
   if (analysisStatus.textContent !== status) analysisStatus.textContent = status;
 }
 
@@ -372,7 +380,7 @@ function captureResult() {
     id,
     kind: mode,
     mode: view,
-    title: mode === "photo" ? photo.source?.name || "" : mode === "video" ? videoTitle : "",
+    title: mode === "photo" ? photo.source?.name || "" : mode === "video" ? videoTitle : frozenId ? text("freezeFrame") : "",
     counts: savedCounts,
     detections: captureDetections(frame),
     shown: [...shown.keys()].filter(name => Object.hasOwn(savedCounts, name)),
@@ -633,6 +641,7 @@ function updateVideoControls() {
 function stopCamera() {
   const stream = cameraStream;
   cameraStream = null;
+  frozenId = "";
   if (!stream) return;
   stopFrames();
   analysisCamera.srcObject = null;
@@ -718,6 +727,27 @@ syncAllFruits();
 chooseMedia.addEventListener("click", () => {
   if (mode === "live") startCamera();
   else mediaInput.click();
+});
+freezeFrame.addEventListener("click", () => {
+  if (mode !== "live" || !cameraStream || !mediaFrame) return;
+  if (frozenId) {
+    const stream = cameraStream;
+    frozenId = "";
+    startFrames(analysisCamera);
+    analysisCamera.play().catch(() => {
+      if (cameraStream !== stream) return;
+      stopCamera();
+      showError("cameraError");
+      render();
+    });
+  } else {
+    frozenId = makeResultId();
+    frameRecognition?.stop();
+    frameRecognition = undefined;
+    clearTimeout(overlayTimer);
+    analysisCamera.pause();
+  }
+  renderDetections();
 });
 replaceMedia.addEventListener("click", () => {
   if (mode === "live") {

@@ -30,6 +30,8 @@ const freshLanguage = (() => {
     openingCamera: ["Starting camera…", "Камера запускается…"],
     stopCamera: ["Stop camera", "Выключить камеру"],
     cameraOn: ["Live detection", "Распознавание с камеры"],
+    freezeFrame: ["Freeze frame", "Стоп-кадр"],
+    resumeCamera: ["Resume live", "Продолжить Live"],
     cameraPreview: ["Camera preview", "Предпросмотр с камеры"],
     livePending: ["Live detection will be available when the camera API is connected.", "Распознавание с камеры появится после подключения API."],
     cameraOff: ["The camera has stopped.", "Камера отключилась."],
