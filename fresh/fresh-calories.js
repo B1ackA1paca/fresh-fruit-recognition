@@ -6,6 +6,26 @@ const nutrition = new Map([
   ["orange", {kcal: 47, protein: 0.94, fat: 0.12, carbs: 11.75, grams: 131}],
 ]);
 
+const macroNames = ["protein", "fat", "carbs"];
+
+function addNutrition(total, nutrients, grams) {
+  const portion = grams / 100;
+  const calories = portion * nutrients.kcal;
+  total.grams += grams;
+  total.kcal += calories;
+  for (const macro of macroNames) total[macro] += portion * nutrients[macro];
+  return calories;
+}
+
+export function estimateNutrition(detections) {
+  const total = {mode: "estimate", grams: 0, kcal: 0, protein: 0, fat: 0, carbs: 0};
+  for (const detection of detections) {
+    const nutrients = nutrition.get(detection.class);
+    if (nutrients) addNutrition(total, nutrients, nutrients.grams);
+  }
+  return total.grams ? total : null;
+}
+
 function thumbnail(source, box, drawing) {
   const canvas = document.createElement("canvas");
   canvas.className = "calorie-thumbnail";
@@ -28,7 +48,7 @@ function thumbnail(source, box, drawing) {
   return canvas;
 }
 
-export function attachCalorieCalculator(language, getResult) {
+export function attachCalorieCalculator(language, getResult, saveNutrition) {
   const openButton = document.querySelector("#calorie-open");
   const dialog = document.querySelector("#calorie-dialog");
   const items = document.querySelector("#calorie-items");
@@ -41,6 +61,8 @@ export function attachCalorieCalculator(language, getResult) {
   const saved = new WeakMap();
   let state;
   let rows = [];
+  let sceneId = "";
+  let calculated = null;
 
   function render() {
     const format = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 1});
@@ -52,8 +74,7 @@ export function attachCalorieCalculator(language, getResult) {
     dishWeight.disabled = !dish;
     const referenceWeight = rows.reduce((sum, {entry, nutrients}) =>
       sum + (entry.included && nutrients ? nutrients.grams : 0), 0);
-    let calories = 0;
-    const gramsByMacro = {protein: 0, fat: 0, carbs: 0};
+    const totals = {mode: state.mode, grams: 0, kcal: 0, protein: 0, fat: 0, carbs: 0};
     let missingWeight = false;
     for (const row of rows) {
       const {nutrients, entry, weight, estimate, value} = row;
@@ -72,16 +93,14 @@ export function attachCalorieCalculator(language, getResult) {
         estimate.textContent = `≈ ${format.format(grams)} ${gramsUnit}`;
         estimate.hidden = false;
       }
-      const portion = grams / 100;
-      const amount = portion * nutrients.kcal;
-      calories += amount;
-      for (const macro of Object.keys(gramsByMacro)) gramsByMacro[macro] += portion * nutrients[macro];
+      const amount = addNutrition(totals, nutrients, grams);
       value.textContent = `${format.format(Math.round(amount))} ${unit}`;
     }
     const hasTotal = !missingWeight && (!dish || referenceWeight > 0);
-    total.textContent = hasTotal ? `≈ ${format.format(Math.round(calories))} ${unit}` : "—";
+    calculated = hasTotal ? totals : null;
+    total.textContent = hasTotal ? `≈ ${format.format(Math.round(totals.kcal))} ${unit}` : "—";
     for (const output of macros) {
-      output.textContent = hasTotal ? `${format.format(gramsByMacro[output.dataset.macro])} ${gramsUnit}` : "—";
+      output.textContent = hasTotal ? `${format.format(totals[output.dataset.macro])} ${gramsUnit}` : "—";
     }
     let message = "calorieEstimateNote";
     if (manual) message = missingWeight ? "calorieWeightRequired" : "calorieManualNote";
@@ -143,6 +162,7 @@ export function attachCalorieCalculator(language, getResult) {
   openButton.addEventListener("click", () => {
     const snapshot = getResult();
     if (!snapshot?.visible.length) return;
+    sceneId = snapshot.id;
     state = saved.get(snapshot.frame);
     if (!state) {
       state = {mode: "estimate", dishWeight: "", fruits: new Map()};
@@ -159,6 +179,9 @@ export function attachCalorieCalculator(language, getResult) {
     for (const mode of modes) mode.checked = mode.value === state.mode;
     render();
     dialog.showModal();
+  });
+  dialog.addEventListener("close", () => {
+    if (sceneId && calculated) saveNutrition(sceneId, calculated);
   });
 
   for (const mode of modes) {

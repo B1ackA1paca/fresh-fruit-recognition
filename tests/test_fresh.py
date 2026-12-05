@@ -65,9 +65,12 @@ class FreshTests(unittest.TestCase):
             photo = image_bytes("JPEG")
             result_id = "a" * 32
             detection = {"class": "apple", "box": [0.1, 0.1, 0.3, 0.4], "confidence": 0.91}
+            estimate = {"mode": "estimate", "grams": 182, "kcal": 94.64, "protein": .4732, "fat": .3094, "carbs": 25.1342}
+            measured = {"mode": "dish", "grams": 100, "kcal": 52, "protein": .26, "fat": .17, "carbs": 13.81}
             record = {
                 "id": result_id, "title": "sample.jpg", "kind": "photo", "mode": "boxes",
                 "counts": {"apple": 1}, "targets": {}, "shown": ["apple"], "detections": [detection],
+                "nutrition": estimate,
                 "originalSize": len(photo),
             }
             payload = json.dumps(record).encode() + b"\n" + photo
@@ -81,6 +84,11 @@ class FreshTests(unittest.TestCase):
                     status, _, _ = request(port, "history", method="POST", body=payload,
                                            cookie=cookie, mime="application/octet-stream")
                     self.assertEqual(status, 201)
+                _, _, body = request(port, "history", cookie=cookie)
+                self.assertEqual(json.loads(body)["results"][0]["nutrition"], estimate)
+                portion = json.dumps({"owner": "testuser", "nutrition": measured}).encode()
+                status, _, _ = request(port, f"history/{result_id}/nutrition", method="POST", body=portion, cookie=cookie)
+                self.assertEqual(status, 200)
 
             with account_server(database) as restarted:
                 status, headers, body = request(restarted, "export.json", cookie=cookie)
@@ -89,6 +97,7 @@ class FreshTests(unittest.TestCase):
                 records = json.loads(body)["results"]
                 self.assertEqual(len(records), 1)
                 self.assertEqual(records[0]["detections"], [detection])
+                self.assertEqual(records[0]["nutrition"], measured)
                 self.assertGreater(records[0]["created"], 0)
                 status, _, body = request(restarted, f"history/{result_id}/result.json", cookie=cookie)
                 self.assertEqual(status, 200)
@@ -106,11 +115,14 @@ class FreshTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "old.sqlite3"
             with sqlite3.connect(database) as old:
-                old.executescript(SCHEMA.replace("    detections TEXT NOT NULL DEFAULT '[]',\n", ""))
+                old.executescript(SCHEMA.replace("    detections TEXT NOT NULL DEFAULT '[]',\n", "")
+                                      .replace("    nutrition TEXT NOT NULL DEFAULT 'null',\n", ""))
                 old.execute("INSERT INTO accounts VALUES (1,'legacy',X'00',X'00',0,1)")
                 old.execute("INSERT INTO results VALUES (? ,1,'photo','boxes','old.jpg','{}','{}','[]',1,?,NULL)",
                             ("b" * 32, image_bytes("JPEG")))
-            self.assertEqual(FreshAccounts(database).list_results({"id": 1})[0]["detections"], [])
+            migrated = FreshAccounts(database).list_results({"id": 1})[0]
+            self.assertEqual(migrated["detections"], [])
+            self.assertIsNone(migrated["nutrition"])
 
     def test_account_switch_saves_the_same_scene_with_a_long_title(self):
         with tempfile.TemporaryDirectory() as directory:

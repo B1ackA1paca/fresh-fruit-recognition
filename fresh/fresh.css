@@ -992,6 +992,7 @@ meter::-moz-meter-bar {
 .video-controls input { flex: 1; min-width: 0; accent-color: var(--button); }
 .video-controls span { font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .frame-rate { display: block; margin-top: 4px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+#live-freeze { margin-top: 10px; min-height: 44px; }
 
 .analysis-upload {
   display: flex;

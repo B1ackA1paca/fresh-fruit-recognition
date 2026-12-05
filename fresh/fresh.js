@@ -1,9 +1,9 @@
 import {drawDetections, FrameRecognition} from "./fresh-media.js?v=4";
 import {createChecklist} from "./fresh-checklist.js?v=1";
-import {attachAccounts} from "./fresh-account-ui.js?v=7";
+import {attachAccounts} from "./fresh-account-ui.js?v=8";
 import {attachStatistics} from "./fresh-statistics.js";
 import {attachAnnotations, trackHiddenDetections, trackLiveDetections} from "./fresh-annotations.js?v=1";
-import {attachCalorieCalculator} from "./fresh-calories.js?v=3";
+import {attachCalorieCalculator, estimateNutrition} from "./fresh-calories.js?v=4";
 
 function readPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -232,10 +232,11 @@ async function preparePrediction(payload, original) {
 
 function renderDetections() {
   const isPhoto = mode === "photo";
-  const video = mode === "live" ? analysisCamera : mode === "video" ? analysisVideo : null;
+  const video = mode === "live" && cameraStream ? analysisCamera : mode === "video" ? analysisVideo : null;
   const frame = isPhoto ? photo.result : mediaFrame;
   const frozen = mode === "live" && Boolean(frozenId);
   freezeFrame.hidden = mode !== "live" || !frame;
+  freezeFrame.disabled = openingCamera;
   freezeFrame.dataset.copy = frozen ? "resumeCamera" : "freezeFrame";
   const freezeCaption = text(freezeFrame.dataset.copy);
   if (freezeFrame.textContent !== freezeCaption) freezeFrame.textContent = freezeCaption;
@@ -383,6 +384,7 @@ function captureResult() {
     title: mode === "photo" ? photo.source?.name || "" : mode === "video" ? videoTitle : frozenId ? text("freezeFrame") : "",
     counts: savedCounts,
     detections: captureDetections(frame),
+    nutrition: estimateNutrition(visible),
     shown: [...shown.keys()].filter(name => Object.hasOwn(savedCounts, name)),
     targets: checklist.snapshot(),
     original: source,
@@ -394,8 +396,9 @@ function render() {
   const isPhoto = mode === "photo";
   const isVideo = mode === "video";
   const isLive = mode === "live";
-  const hasPreview = Boolean(isPhoto ? photo.hasPreview : isVideo ? videoUrl : cameraStream);
+  const hasPreview = Boolean(isPhoto ? photo.hasPreview : isVideo ? videoUrl : cameraStream || frozenId);
   card.dataset.mode = mode;
+  for (const input of modeOptions) input.checked = input.value === mode;
   photoIntro.hidden = !isPhoto;
   modeIntro.hidden = isPhoto;
   if (!isPhoto) modeIntro.textContent = text(isVideo ? "videoIntro" : "liveIntro");
@@ -421,7 +424,7 @@ function render() {
 
   analysisVideo.hidden = !isVideo;
   analysisVideo.controls = isVideo && !videoDetectionAvailable;
-  analysisCamera.hidden = !isLive;
+  analysisCamera.hidden = !isLive || !cameraStream;
   videoControls.hidden = !isVideo || !videoDetectionAvailable;
   overlayOptions.hidden = (isVideo && !videoDetectionAvailable) || (isLive && !liveDetectionAvailable);
   resultsList.hidden = overlayOptions.hidden;
@@ -638,12 +641,14 @@ function updateVideoControls() {
   videoTime.textContent = `${formatTime(analysisVideo.currentTime)} / ${formatTime(duration)}`;
 }
 
-function stopCamera() {
+function stopCamera(keepFrozen = false) {
   const stream = cameraStream;
   cameraStream = null;
-  frozenId = "";
+  if (!keepFrozen || !frozenId) {
+    if (stream || frozenId) stopFrames();
+    frozenId = "";
+  }
   if (!stream) return;
-  stopFrames();
   analysisCamera.srcObject = null;
   for (const track of stream.getTracks()) track.stop();
 }
@@ -670,7 +675,7 @@ async function startCamera() {
     for (const track of stream.getVideoTracks()) {
       track.addEventListener("ended", () => {
         if (cameraStream !== stream) return;
-        stopCamera();
+        stopCamera(true);
         cameraNotice = "cameraOff";
         render();
       }, {once: true});
@@ -678,10 +683,13 @@ async function startCamera() {
     render();
     revealAnalysis();
     await analysisCamera.play();
-    if (attempt === mediaAction) startFrames(analysisCamera);
+    if (attempt === mediaAction && cameraStream === stream) {
+      frozenId = "";
+      startFrames(analysisCamera);
+    }
   } catch (error) {
     if (attempt === mediaAction) {
-      stopCamera();
+      stopCamera(true);
       showError(error.name === "NotAllowedError" ? "cameraDenied" : "cameraError");
     }
   } finally {
@@ -694,6 +702,7 @@ async function startCamera() {
 
 for (const input of modeOptions) {
   input.addEventListener("change", () => {
+    if (!input.checked || input.value === mode) return;
     ++mediaAction;
     openingCamera = false;
     cameraNotice = "";
@@ -703,6 +712,10 @@ for (const input of modeOptions) {
     card.classList.remove("is-dragging");
     showError();
     mode = input.value;
+    const url = new URL(location.href);
+    if (mode === "photo") url.searchParams.delete("source");
+    else url.searchParams.set("source", mode);
+    history.replaceState(history.state, "", url);
     if (mode === "video" && videoUrl) startFrames(analysisVideo);
     render();
   });
@@ -728,30 +741,40 @@ chooseMedia.addEventListener("click", () => {
   if (mode === "live") startCamera();
   else mediaInput.click();
 });
-freezeFrame.addEventListener("click", () => {
-  if (mode !== "live" || !cameraStream || !mediaFrame) return;
+freezeFrame.addEventListener("click", async () => {
+  if (mode !== "live" || !mediaFrame || openingCamera) return;
   if (frozenId) {
+    if (!cameraStream) {
+      startCamera();
+      return;
+    }
     const stream = cameraStream;
-    frozenId = "";
-    startFrames(analysisCamera);
-    analysisCamera.play().catch(() => {
+    try {
+      if (analysisCamera.paused) await analysisCamera.play();
+      if (cameraStream !== stream || !frozenId) return;
+      frozenId = "";
+      startFrames(analysisCamera);
+    } catch {
       if (cameraStream !== stream) return;
-      stopCamera();
+      stopCamera(true);
       showError("cameraError");
       render();
-    });
+      return;
+    }
   } else {
     frozenId = makeResultId();
     frameRecognition?.stop();
     frameRecognition = undefined;
     clearTimeout(overlayTimer);
-    analysisCamera.pause();
   }
   renderDetections();
 });
 replaceMedia.addEventListener("click", () => {
   if (mode === "live") {
+    ++mediaAction;
+    openingCamera = false;
     stopCamera();
+    cameraNotice = "cameraOff";
     render();
     chooseMedia.focus({preventScroll: true});
   } else {
@@ -849,15 +872,15 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden || mode !== "live" || (!cameraStream && !openingCamera)) return;
   ++mediaAction;
   openingCamera = false;
-  stopCamera();
+  stopCamera(true);
   cameraNotice = "cameraOff";
   render();
 });
 window.addEventListener("pagehide", () => {
   ++mediaAction;
   openingCamera = false;
-  stopCamera();
-  stopFrames();
+  stopCamera(true);
+  if (!frozenId) stopFrames();
   analysisVideo.pause();
 });
 window.addEventListener("pageshow", () => {
@@ -872,7 +895,7 @@ const checklist = createChecklist(freshLanguage);
 const statistics = attachStatistics(freshLanguage);
 const accounts = attachAccounts(freshLanguage, captureResult, statistics.setHistory);
 const annotations = attachAnnotations(annotatedFrame, freshLanguage, hideAnnotation);
-const calories = attachCalorieCalculator(freshLanguage, () => saveableFrame);
+const calories = attachCalorieCalculator(freshLanguage, () => saveableFrame, accounts.saveNutrition);
 for (const button of document.querySelectorAll("[data-language]")) {
   button.addEventListener("click", () => {
     const language = button.dataset.language;
@@ -896,6 +919,5 @@ if (location.hash === "#analysis") {
 const requestedMode = pageQuery.get("source");
 if (["video", "live", "camera"].includes(requestedMode)) {
   mode = requestedMode === "camera" ? "live" : requestedMode;
-  for (const input of modeOptions) input.checked = input.value === mode;
 }
 render();

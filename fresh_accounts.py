@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS results (
     targets TEXT NOT NULL,
     shown TEXT NOT NULL,
     detections TEXT NOT NULL DEFAULT '[]',
+    nutrition TEXT NOT NULL DEFAULT 'null',
     created INTEGER NOT NULL,
     original BLOB NOT NULL,
     marked BLOB,
@@ -131,6 +132,16 @@ def saved_detections(value):
     return result
 
 
+def saved_nutrition(value):
+    if value is None:
+        return None
+    keys = ("grams", "kcal", "protein", "fat", "carbs")
+    if (not isinstance(value, dict) or value.get("mode") not in ("estimate", "manual", "dish")
+            or any(type(value.get(key)) not in (int, float) or not 0 <= value[key] < float("inf") for key in keys)):
+        raise AccountError(400, "invalidResult")
+    return {"mode": value["mode"], **{key: value[key] for key in keys}}
+
+
 def clean_jpeg(data):
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise AccountError(400, "invalidImage")
@@ -163,6 +174,8 @@ class FreshAccounts:
             for name in ("shown", "detections"):
                 if name not in columns:
                     db.execute(f"ALTER TABLE results ADD COLUMN {name} TEXT NOT NULL DEFAULT '[]'")
+            if "nutrition" not in columns:
+                db.execute("ALTER TABLE results ADD COLUMN nutrition TEXT NOT NULL DEFAULT 'null'")
 
     @contextmanager
     def database(self):
@@ -287,6 +300,7 @@ class FreshAccounts:
             result["title"] = row["title"]
             result["original"] = f"{file_root}/original"
             result["detections"] = json.loads(row["detections"])
+            result["nutrition"] = json.loads(row["nutrition"])
         return result
 
     def save_result(self, account, data):
@@ -308,6 +322,7 @@ class FreshAccounts:
             counts = count_map(meta["counts"], 0)
             targets = count_map(meta["targets"], 1)
             detections = saved_detections(meta.get("detections", []))
+            nutrition = saved_nutrition(meta.get("nutrition"))
             shown = meta["shown"]
             if not isinstance(shown, list) or len(shown) > 80 or any(not isinstance(name, str) or name not in counts for name in shown):
                 raise ValueError
@@ -331,14 +346,15 @@ class FreshAccounts:
                 return {"id": existing["id"]}
         original = clean_jpeg(content[:original_size])
         marked = clean_jpeg(content[original_size:]) if original_size < len(content) else None
-        details = (mode, title, json_bytes(counts), json_bytes(targets), json_bytes(shown), json_bytes(detections))
+        details = (mode, title, json_bytes(counts), json_bytes(targets), json_bytes(shown), json_bytes(detections),
+                   json_bytes(nutrition))
         with self.database() as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(find_existing, scene_ids).fetchone()
             if existing:
                 if replaces_empty(existing):
                     db.execute(
-                        "UPDATE results SET mode=?,title=?,counts=?,targets=?,shown=?,detections=?,original=?,marked=? "
+                        "UPDATE results SET mode=?,title=?,counts=?,targets=?,shown=?,detections=?,nutrition=?,original=?,marked=? "
                         "WHERE account_id=? AND id=?",
                         (*details, original, marked, account_id, existing["id"]),
                     )
@@ -349,14 +365,15 @@ class FreshAccounts:
             if db.execute("SELECT 1 FROM results WHERE id=?", (result_id,)).fetchone():
                 result_id = alternate_id
             db.execute(
-                "INSERT INTO results(id,account_id,kind,mode,title,counts,targets,shown,detections,created,original,marked) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO results(id,account_id,kind,mode,title,counts,targets,shown,detections,nutrition,created,original,marked) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (result_id, account_id, kind, *details, int(time.time()), original, marked),
             )
         return {"id": result_id}
 
     def list_results(self, account=None, *, viewer=None):
-        fields = "r.id,r.account_id,r.kind,r.mode,r.title,r.counts,r.targets,r.shown,r.detections,r.created,r.marked IS NOT NULL AS has_marked"
+        fields = ("r.id,r.account_id,r.kind,r.mode,r.title,r.counts,r.targets,r.shown,r.detections,r.nutrition,r.created,"
+                  "r.marked IS NOT NULL AS has_marked")
         with self.database() as db:
             if account is None:
                 rows = db.execute(
@@ -429,7 +446,7 @@ def handle_account_api(handler, path):
             return handler.json_response(200, {"user": store.user(account) if account else None, "secure": bool(secure), "secureUrl": handler.public_https()})
         if method == "GET" and route == "shared":
             return handler.json_response(200, {"results": store.list_results(viewer=store.account(token))})
-        match = re.fullmatch(r"(shared|history)/([a-f0-9]{32})(?:/(image|original|result\.json))?", route)
+        match = re.fullmatch(r"(shared|history)/([a-f0-9]{32})(?:/(image|original|result\.json|nutrition))?", route)
         if method == "GET" and match and match[1] == "shared" and match[3] == "image":
             return handler.send_data(200, store.result_image(match[2], False), "image/jpeg")
         if method == "POST" and route in ("register", "login"):
@@ -472,6 +489,16 @@ def handle_account_api(handler, path):
             return handler.send_data(200, json_bytes({"results": store.list_results(account)}),
                                      "application/json; charset=utf-8", filename="fresh-history.json")
         if match and match[1] == "history":
+            if method == "POST" and match[3] == "nutrition":
+                payload = handler.json_body()
+                if payload.get("owner") != account["username"]:
+                    raise AccountError(401, "signInRequired")
+                nutrition = saved_nutrition(payload.get("nutrition"))
+                with store.database() as db:
+                    if not db.execute("UPDATE results SET nutrition=? WHERE id=? AND account_id=?",
+                                      (json_bytes(nutrition), match[2], account["id"])).rowcount:
+                        raise AccountError(404, "notFound")
+                return handler.json_response(200, {"nutrition": nutrition})
             if method == "GET" and match[3] == "result.json":
                 result = next((item for item in store.list_results(account) if item["id"] == match[2]), None)
                 if result is None:

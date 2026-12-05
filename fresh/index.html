@@ -7,11 +7,11 @@
   <meta name="theme-color" content="#95a26c">
   <title>Fresh</title>
   <link rel="preload" href="assets/bayon.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="fresh.css?v=14">
+  <link rel="stylesheet" href="fresh.css?v=15">
   <link rel="stylesheet" href="fresh-workspace.css?v=1">
   <script src="fresh-language.js?v=14" defer></script>
   <script src="fresh-account-language.js?v=5" defer></script>
-  <script src="fresh.js?v=22" type="module"></script>
+  <script src="fresh.js?v=24" type="module"></script>
 </head>
 <body>
   <main>
@@ -124,6 +124,7 @@
                     <input id="seek-video" type="range" min="0" max="0" step="0.04" value="0" aria-label="Video position" data-label="videoPosition" disabled>
                     <span id="video-time">0:00 / 0:00</span>
                   </div>
+                  <button type="button" class="action" id="live-freeze" data-copy="freezeFrame" aria-pressed="false" hidden>Freeze frame</button>
                   <button type="button" class="analysis-upload" id="replace-media">
                     <span>
                       <strong id="replace-label">Upload a new photo</strong>
@@ -148,7 +149,6 @@
                   <button type="button" class="action retry-analysis" id="retry-analysis" data-copy="retry" hidden>Try again</button>
                   <div class="result-actions">
                     <button type="button" class="action" id="calorie-open" data-copy="calorieTitle" hidden>Nutrition</button>
-                    <button type="button" class="action" id="live-freeze" data-copy="freezeFrame" aria-pressed="false" hidden>Freeze frame</button>
                   </div>
                   <p class="workspace-message" id="save-message" role="status"></p>
                 </section>

@@ -25,8 +25,8 @@ async function encode(canvas) {
 async function recordBody(record) {
   if (!record.original) throw new Error("invalidImage");
   const [original, marked] = await Promise.all([encode(record.original), record.marked ? encode(record.marked) : null]);
-  const {id, owner, kind, mode, title, counts, targets, shown, detections} = record;
-  const header = JSON.stringify({id, owner, kind, mode, title, counts, targets, shown, detections, originalSize: original.size});
+  const {id, owner, kind, mode, title, counts, targets, shown, detections, nutrition} = record;
+  const header = JSON.stringify({id, owner, kind, mode, title, counts, targets, shown, detections, nutrition, originalSize: original.size});
   return new Blob(marked ? [header, "\n", original, marked] : [header, "\n", original], {type: "application/octet-stream"});
 }
 
@@ -236,7 +236,22 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
         remove.textContent = text("removeResult");
         buttons.append(remove);
       }
-      details.append(summary, historyTable(result), buttons);
+      details.append(summary, historyTable(result));
+      if (result.nutrition) {
+        const {grams, kcal, protein, fat, carbs} = result.nutrition;
+        const number = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 1});
+        const unit = text("gramsUnit");
+        const caption = document.createElement("p");
+        caption.textContent = [
+          `${number.format(grams)} ${unit}`,
+          `${number.format(Math.round(kcal))} ${text("calorieUnit")}`,
+          `${text("calorieProtein")} ${number.format(protein)} ${unit}`,
+          `${text("calorieFat")} ${number.format(fat)} ${unit}`,
+          `${text("calorieCarbs")} ${number.format(carbs)} ${unit}`,
+        ].join(" · ");
+        details.append(caption);
+      }
+      details.append(buttons);
       historyList.append(details);
     }
   }
@@ -319,6 +334,27 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
     }
   }
 
+  async function flushNutrition(state) {
+    if (!state.savedId || !state.pendingNutrition || state.writingNutrition) return;
+    state.writingNutrition = true;
+    try {
+      while (state.pendingNutrition && !state.removed && user?.username === state.owner) {
+        const nutrition = state.pendingNutrition;
+        state.pendingNutrition = null;
+        await api(`history/${state.savedId}/nutrition`, "POST", {owner: state.owner, nutrition});
+        state.notice = "resultSaved";
+        state.error = false;
+      }
+      if (dialog.open && view === "mine" && user?.username === state.owner) await loadHistory();
+    } catch (error) {
+      state.notice = error.message;
+      state.error = true;
+    } finally {
+      state.writingNutrition = false;
+      renderSave();
+    }
+  }
+
   async function saveCurrent() {
     if (!resultId || !user || sessionLoading || (resultKind === "video" && clearingVideos)) return;
     const owner = user.username;
@@ -343,6 +379,7 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
       }
       state.savedId = uploaded.id;
       state.notice = "resultSaved";
+      flushNutrition(state);
       if (user?.username !== owner) return;
       refreshStatistics();
       if (dialog.open && view === "mine") await loadHistory();
@@ -517,6 +554,12 @@ export function attachAccounts(language, getSnapshot, setStatistics = () => {}) 
 
   renderAccount();
   return {
+    saveNutrition(id, nutrition) {
+      const state = user && saves.get(`${user.username}:${id}`);
+      if (!state || state.removed) return;
+      state.pendingNutrition = nutrition;
+      flushNutrition(state);
+    },
     resultAvailable(id, kind = "", hasFruit = false) {
       if (resultId === id && resultKind === kind && resultHasFruit === hasFruit) return;
       resultId = id;
