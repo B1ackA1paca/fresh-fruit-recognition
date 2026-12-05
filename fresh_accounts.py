@@ -138,14 +138,15 @@ def clean_jpeg(data):
         with Image.open(io.BytesIO(data), formats=("JPEG",)) as photo:
             if max(photo.size) > 1280:
                 raise AccountError(400, "invalidImage")
-            output = io.BytesIO()
-            photo.convert("RGB").save(output, "JPEG", quality=83)
+            rgb = photo.convert("RGB")
+            for quality in (83, 64, 46, 32):
+                output = io.BytesIO()
+                rgb.save(output, "JPEG", quality=quality)
+                if output.tell() <= MAX_IMAGE_BYTES:
+                    return output.getvalue()
     except (OSError, ValueError, Image.DecompressionBombError):
         raise AccountError(400, "invalidImage") from None
-    result = output.getvalue()
-    if len(result) > MAX_IMAGE_BYTES:
-        raise AccountError(400, "invalidImage")
-    return result
+    raise AccountError(400, "invalidImage")
 
 
 class FreshAccounts:
@@ -300,10 +301,10 @@ class FreshAccounts:
             title, original_size = meta["title"], meta["originalSize"]
             if (not isinstance(result_id, str) or not re.fullmatch(r"[a-f0-9]{32}", result_id)
                     or kind not in ("photo", "video", "live") or mode not in ("boxes", "masks")
-                    or not isinstance(title, str) or len(title) > 150
+                    or not isinstance(title, str)
                     or type(original_size) is not int or not 0 < original_size <= len(content)):
                 raise ValueError
-            title = "".join(char for char in title if not unicodedata.category(char).startswith("C")).strip()
+            title = "".join(char for char in title if not unicodedata.category(char).startswith("C")).strip()[:150].rstrip()
             counts = count_map(meta["counts"], 0)
             targets = count_map(meta["targets"], 1)
             detections = saved_detections(meta.get("detections", []))
@@ -312,20 +313,31 @@ class FreshAccounts:
                 raise ValueError
         except (ValueError, KeyError, TypeError, RecursionError):
             raise AccountError(400, "invalidResult") from None
+        account_id = account["id"]
+        # A browser can save the same scene after switching accounts. History links use globally unique IDs.
+        alternate_id = hashlib.sha256(f"{account_id}:{result_id}".encode("ascii")).hexdigest()[:32]
+        find_existing = "SELECT id FROM results WHERE account_id=? AND id IN (?,?)"
+        scene_ids = (account_id, result_id, alternate_id)
         with self.database() as db:
-            if db.execute("SELECT 1 FROM results WHERE id=? AND account_id=?", (result_id, account["id"])).fetchone():
-                return {"id": result_id}
+            existing = db.execute(find_existing, scene_ids).fetchone()
+            if existing:
+                return {"id": existing["id"]}
         original = clean_jpeg(content[:original_size])
         marked = clean_jpeg(content[original_size:]) if original_size < len(content) else None
         with self.database() as db:
             db.execute("BEGIN IMMEDIATE")
-            size = db.execute("SELECT COUNT(*) FROM results WHERE account_id=?", (account["id"],)).fetchone()[0]
-            if size >= MAX_RESULTS and not db.execute("SELECT 1 FROM results WHERE id=? AND account_id=?", (result_id, account["id"])).fetchone():
+            existing = db.execute(find_existing, scene_ids).fetchone()
+            if existing:
+                return {"id": existing["id"]}
+            size = db.execute("SELECT COUNT(*) FROM results WHERE account_id=?", (account_id,)).fetchone()[0]
+            if size >= MAX_RESULTS:
                 raise AccountError(409, "historyFull")
+            if db.execute("SELECT 1 FROM results WHERE id=?", (result_id,)).fetchone():
+                result_id = alternate_id
             db.execute(
                 "INSERT INTO results(id,account_id,kind,mode,title,counts,targets,shown,detections,created,original,marked) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(account_id,id) DO NOTHING",
-                (result_id, account["id"], kind, mode, title, json_bytes(counts), json_bytes(targets),
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (result_id, account_id, kind, mode, title, json_bytes(counts), json_bytes(targets),
                  json_bytes(shown), json_bytes(detections), int(time.time()), original, marked),
             )
         return {"id": result_id}

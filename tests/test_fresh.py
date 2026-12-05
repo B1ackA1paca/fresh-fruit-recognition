@@ -8,12 +8,13 @@ from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from random import Random
 from threading import Thread
 from zipfile import ZipFile
 
 from PIL import Image
 
-from fresh_accounts import SCHEMA, FreshAccounts
+from fresh_accounts import MAX_IMAGE_BYTES, SCHEMA, FreshAccounts, clean_jpeg
 from fresh_serve import FRONTEND, FreshPreview
 from fruit_server import decode_photo
 from fruit_submission import label_boxes, summarize
@@ -110,6 +111,51 @@ class FreshTests(unittest.TestCase):
                 old.execute("INSERT INTO results VALUES (? ,1,'photo','boxes','old.jpg','{}','{}','[]',1,?,NULL)",
                             ("b" * 32, image_bytes("JPEG")))
             self.assertEqual(FreshAccounts(database).list_results({"id": 1})[0]["detections"], [])
+
+    def test_account_switch_saves_the_same_scene_with_a_long_title(self):
+        with tempfile.TemporaryDirectory() as directory:
+            photo = image_bytes("JPEG")
+            record = {
+                "id": "c" * 32, "title": "ф" * 200 + ".jpg", "kind": "photo", "mode": "boxes",
+                "counts": {"pear": 1}, "targets": {}, "shown": ["pear"], "originalSize": len(photo),
+            }
+            payload = json.dumps(record).encode() + b"\n" + photo
+            with account_server(Path(directory) / "fresh.sqlite3") as port:
+                saved = []
+                for user in ("firstuser", "seconduser"):
+                    status, headers, _ = request(port, "register", method="POST", body=json.dumps({
+                        "username": user, "password": "local-test-password",
+                    }).encode())
+                    self.assertEqual(status, 200)
+                    cookie = headers["Set-Cookie"].split(";", 1)[0]
+                    status, _, body = request(port, "history", method="POST", body=payload,
+                                              cookie=cookie, mime="application/octet-stream")
+                    self.assertEqual(status, 201)
+                    result_id = json.loads(body)["id"]
+                    self.assertEqual(request(port, f"history/{result_id}/original", cookie=cookie)[0], 200)
+                    saved.append((cookie, result_id))
+                (first, original_id), (second, second_id) = saved
+                self.assertEqual(original_id, record["id"])
+                self.assertNotEqual(second_id, original_id)
+                self.assertEqual(request(port, f"history/{second_id}/original", cookie=first)[0], 404)
+                self.assertEqual(request(port, f"history/{original_id}", method="DELETE", cookie=first)[0], 200)
+                status, _, body = request(port, "history", method="POST", body=payload, cookie=second,
+                                          mime="application/octet-stream")
+                self.assertEqual((status, json.loads(body)["id"]), (201, second_id))
+                status, _, history = request(port, "history", cookie=second)
+                self.assertEqual(status, 200)
+                self.assertEqual([(r["id"], r["title"]) for r in json.loads(history)["results"]], [(second_id, "ф" * 150)])
+
+    def test_reencoding_keeps_noisy_jpeg_within_snapshot_limit(self):
+        side = 960
+        photo = Image.frombytes("RGB", (side, side), Random(42).randbytes(side * side * 3))
+        source = io.BytesIO()
+        photo.save(source, "JPEG", quality=64)
+        self.assertLessEqual(source.tell(), MAX_IMAGE_BYTES)
+        stored = clean_jpeg(source.getvalue())
+        self.assertLessEqual(len(stored), MAX_IMAGE_BYTES)
+        with Image.open(io.BytesIO(stored)) as image:
+            self.assertEqual((image.format, image.size), ("JPEG", (side, side)))
 
     def test_yolo_box_and_mask_labels(self):
         with tempfile.TemporaryDirectory() as directory:
