@@ -1,6 +1,6 @@
 # Fresh
 
-Сдаваемая версия закреплена тегом `hackathon-2026-12-05-v7`. [Версия проекта](https://github.com/B1ackA1paca/fresh-fruit-recognition/tree/hackathon-2026-12-05-v7) · [Демо](https://fruits.sixsevenvpn.site/) · [Презентация](docs/presentation.pdf) · [Эксперименты](docs/experiments.md)
+Сдаваемая версия закреплена тегом `hackathon-2026-12-05-v7`. [Версия проекта](https://github.com/B1ackA1paca/fresh-fruit-recognition/tree/hackathon-2026-12-05-v7) · [Демо](https://fruits.sixsevenvpn.site/) · [Презентация](docs/presentation.pdf) · [Эксперименты](docs/experiments.md) · [Прогон организаторов](#набор-организаторов)
 
 ## Идея и пользователь
 
@@ -99,12 +99,9 @@ python fruit_submission.py --images "$view/images/val" --labels "$view/labels/va
   --output .fruit_experiments/submission/synthetic-household
 ```
 
-Если есть разметка, используйте по одному YOLO `.txt` на снимок и пустой файл для негативного кадра. Для нового набора снимков без доступного эталона команда формирует `predictions.json` с именами файлов, рамками `xywh` в пикселях, ID классов и уверенностью. Формат передачи организаторам уточняется по их инструкции.
+Для оценки с разметкой передайте по одному YOLO `.txt` на снимок и пустой файл для негативного кадра. Без эталона скрипт выдаёт `predictions.json` с именами файлов, рамками `xywh` в пикселях, ID классов и уверенностью.
 
-```bash
-python fruit_submission.py --images /путь/к/снимкам --dataset organizers --device cpu \
-  --output .fruit_experiments/submission/organizers
-```
+### Публичная и синтетическая проверка
 
 | Набор | Фото | mAP50 | mAP50–95 | Macro F1 | MAE подсчёта | Медиана, мс/фото |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -124,7 +121,32 @@ python fruit_submission.py --images /путь/к/снимкам --dataset organi
 | Композиты | pear | 192 | 0,3913 | 0,0469 | 0,0837 |
 | Композиты | orange | 304 | 0,5853 | 0,4178 | 0,4875 |
 
-Отчёт по собственной проверке требует размеченных кадров собственной съёмки. Отдельный официальный прогон требует набора организаторов и формата передачи предсказаний. Рабочий порог уже закреплён по конфигурации приложения. Подтверждение выбора порога по собственной проверочной части остаётся отдельным пунктом условий.
+### Набор организаторов
+
+Прогнали все 367 фото из `to_test.rar` с зафиксированной RF-DETR-Seg Medium. В `annotations.json` размечено 626 объектов, на каждом фото есть целевые плоды. При пороге 0,35 модель выдала 783 рамки. На 232 фото совпал счёт по всем четырём классам.
+
+```bash
+organizers=/путь/к/to_test
+python fruit_submission.py --images "$organizers" --dataset organizers-atomai-hack \
+  --device cuda:0 --output .fruit_experiments/submission/organizers
+```
+
+Для расчёта метрик боксы из `annotations.json` перевели в нормализованный YOLO `class x_center y_center width height` и сохранили относительные имена `images/<кадр>.txt`. Порядок классов в `data.yaml` — `apple`, `banana`, `pear`, `orange`. Передайте папку с этими файлами через `--labels` и конфигурацию через `--data-yaml`.
+
+| Фото | mAP50 | mAP50–95 | Macro F1 | MAE подсчёта | Медиана, мс/фото |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 367 | 0,8756 | 0,6976 | 0,8000 | 0,5695 | 25,25 |
+
+| Класс | Объектов | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| apple | 159 | 0,6804 | 0,9371 | 0,7884 |
+| banana | 171 | 0,9218 | 0,9649 | 0,9429 |
+| pear | 168 | 0,6081 | 0,8036 | 0,6923 |
+| orange | 128 | 0,6933 | 0,8828 | 0,7766 |
+
+В таблице mAP рассчитан по ранжированным предсказаниям. При оценке только выгруженных рамок с порогом 0,35 mAP50 составляет 0,8385, mAP50–95 — 0,6732. Рабочие Precision, Recall и F1 рассчитаны при IoU 0,50. Время измерено на RTX 3070 8 ГБ и Intel Core i5-13400F.
+
+[Метрики прогона](docs/reports/organizers-test-metrics.json) · [Выход сдаваемого скрипта](docs/reports/organizers-test-predictions.json) · [COCO-предсказания с исходными ID](docs/reports/organizers-test-coco-predictions.json) · [Сравнение 25 вариантов](docs/reports/experiments/organizers-model-comparison.csv)
 
 ## Тесты и проверка приложения
 
@@ -142,6 +164,8 @@ python -m unittest discover -s tests -v
 
 ## Участники и источники
 
-Репозиторий ведёт `B1ackA1paca`. По истории коммитов можно проследить изменения в приложении и материалах сдачи. Для оформления персонального вклада требуются имена участников и подтверждение распределения работы. [История коммитов](https://github.com/B1ackA1paca/fresh-fruit-recognition/commits/main/)
+- Артемий Гусев собрал Fruit 4+, привёл разметку к общим классам, проверял данные и делал функции сайта.
+- Владислав Апальков сравнивал модели, дообучал Medium, запускал инференс на GPU и считал метрики.
+- Интеграцию и сценарии проверяли вместе. [История коммитов](https://github.com/B1ackA1paca/fresh-fruit-recognition/commits/main/)
 
 Источники данных и предобученных весов. [Open Images](https://storage.googleapis.com/openimages/web/index.html) · [LVIS](https://www.lvisdataset.org/dataset) · [COCO](https://cocodataset.org/#download) · [Kaggle Fruit 4+](https://www.kaggle.com/datasets/gusevatr/fruit-4plus-classes) · [Fruits-360](https://github.com/Horea94/Fruit-Images-Dataset) · [RF-DETR](https://github.com/roboflow/rf-detr) · [Метрики COCO](https://cocodataset.org/#detection-eval)
